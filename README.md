@@ -18,6 +18,7 @@ Disable TabFold before using TabNest, since both extensions manage tab order and
 
 - Right-click an editor tab → **Add Tab to New Group** or **Add Tab to Group…**.
 - Right-click the group header → **Tabs in Group…** to list and open individual files without expanding the entire group. The collapsed count shows only hidden members. Clicking the header opens the remaining files and keeps an already visible active member selected.
+- The header has a colored rounded-square icon: a downward chevron when expanded, a rightward chevron when collapsed or partially expanded. Icons use the default group palette for light and dark themes.
 - Click a group header to collapse or expand its files. Expansion selects the first member; collapse returns to a real editor. If only headers are left, their minimal fallback contains an explicit toggle link.
 - Right-click a grouped file or use the optional TabNest sidebar to edit its group, save it, ungroup, or close it.
 - Drag tabs into or out of a group's block. Group names, colors and membership are stored locally per workspace.

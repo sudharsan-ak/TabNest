@@ -118,11 +118,12 @@ export class HeaderTabs implements vscode.Disposable {
   }
 
   /** Tab titles must be unique so header tabs can be matched back to their group. */
-  private titles(groups: Group[]): Map<string, string> {
+  private titles(groups: Group[], legacy = false): Map<string, string> {
     const out = new Map<string, string>();
     const seen = new Set<string>();
     for (const g of groups) {
-      const base = `${g.collapsed ? '▸' : '▾'} ${displayName(g)}${g.collapsed ? ` (${hiddenMembers(g).length})` : ''}`;
+      const prefix = legacy ? `${g.collapsed ? '▸' : '▾'} ` : '';
+      const base = `${prefix}${displayName(g)}${g.collapsed ? ` (${hiddenMembers(g).length})` : ''}`;
       let title = base;
       for (let i = 2; seen.has(title); i++) title = `${base} #${i}`;
       seen.add(title);
@@ -133,14 +134,21 @@ export class HeaderTabs implements vscode.Disposable {
 
   private adopt(panel: vscode.WebviewPanel): void {
     const wanted = this.wanted();
-    const titles = this.titles([...wanted.values()]);
-    const match = [...wanted.values()].find((g) => !this.panels.has(g.id) && titles.get(g.id) === panel.title);
+    const groups = [...wanted.values()];
+    const titles = this.titles(groups);
+    // Adopt headers from earlier versions too: they stored the arrow in the title.
+    // Keep the same panel/group rather than closing and recreating it on upgrade.
+    const legacyTitles = this.titles(groups, true);
+    const candidates = groups.filter((g) => !this.panels.has(g.id));
+    const match = candidates.find((g) => titles.get(g.id) === panel.title)
+      ?? candidates.find((g) => legacyTitles.get(g.id) === panel.title);
     if (!match) {
       this.ours.add(panel);
       panel.dispose();
       return;
     }
     panel.webview.options = { enableScripts: false, enableCommandUris: ['tabNest.toggleHeader'] };
+    panel.title = titles.get(match.id)!;
     this.attach(match.id, panel);
     this.render(panel, match);
     this.onRestore();
@@ -164,7 +172,11 @@ export class HeaderTabs implements vscode.Disposable {
   }
 
   private render(panel: vscode.WebviewPanel, g: Group): void {
-    panel.iconPath = vscode.Uri.joinPath(this.ext.extensionUri, 'media', 'dots', `${g.color}.svg`);
+    const state = g.collapsed ? 'collapsed' : 'expanded';
+    panel.iconPath = {
+      light: vscode.Uri.joinPath(this.ext.extensionUri, 'media', 'headers', `${g.color}-${state}-light.svg`),
+      dark: vscode.Uri.joinPath(this.ext.extensionUri, 'media', 'headers', `${g.color}-${state}-dark.svg`),
+    };
     const html = headerHtml(g);
     if (panel.webview.html !== html) panel.webview.html = html;
   }

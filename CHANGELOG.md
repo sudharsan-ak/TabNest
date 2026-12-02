@@ -29,3 +29,10 @@
 - Resolve synthetic header context even when the provided resource URI is not a group member.
 - Keep Tabs in Group available on inactive headers and show the sole group directly when the header cannot be identified; ask which group when multiple groups are ambiguous.
 - Avoid applying group-changing commands to an unrelated active tab when the clicked target cannot be resolved.
+
+### Header icon refinement (PR 1, commit 5)
+
+- Replace the colored dot and separate title arrow with a single colored rounded-square chevron icon.
+- Use distinct expanded and collapsed icons for each group color, with light/dark theme variants matching the default decoration palette.
+- Retain hidden member counts and migrate existing restored header titles without changing group membership or visibility.
+- Update integration assertions to reflect the new header labels.
