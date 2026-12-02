@@ -1,26 +1,58 @@
 # TabNest
 
-Chrome-inspired tab groups for Visual Studio Code.
+Chrome-inspired tab groups for Visual Studio Code. Organize open files into named, colored, collapsible groups without modifying VS Code.
 
-TabNest aims to make working with multiple open editor tabs easier by bringing Chrome-style tab organization to VS Code, using only official extension APIs.
+## Install
 
-## Planned features
+Download the VSIX from the CI build artifact, or build locally (Node 24):
 
-- Named, color-coded tab groups with collapsible headers in the editor tab bar.
-- Context menus, tab reordering and drag-and-drop grouping where supported.
-- Workspace-specific persistence: expanded groups reopen expanded, and collapsed groups remain collapsed.
-- Safe collapse and close operations that never silently save or discard unsaved changes.
-- Optional sidebar, saved groups, keyboard shortcuts and configurable behavior.
-- Local operation without telemetry or network dependencies.
+```sh
+npm ci
+npm run package
+code --install-extension tabnest-0.1.0.vsix
+```
+
+Disable TabFold before using TabNest, since both extensions manage tab order and focus.
+
+## Usage
+
+- Right-click an editor tab → **Add Tab to New Group** or **Add Tab to Group…**.
+- Click a group header to collapse or expand its files. Use **TabNest: Collapse / Expand Group** if a header is already active.
+- Right-click a grouped file or use the optional TabNest sidebar to edit its group, save it, ungroup, or close it.
+- Drag tabs into or out of a group's block. Group names, colors and membership are stored locally per workspace.
+- Expanded groups reopen expanded; collapsed groups remain collapsed. A restored dirty editor takes priority over a collapsed flag.
+
+## Settings
+
+| Setting | Default |
+| --- | --- |
+| tabNest.placement | top+side (choose top to hide sidebar) |
+| tabNest.headerTabs | true |
+| tabNest.colorTabs | true |
+| tabNest.badgeStyle | none |
+| tabNest.joinByPosition | true |
+| tabNest.unsavedChanges | block (prompt is optional) |
+| tabNest.autoAddNewTabs | false |
+| tabNest.autoExpandOnOpen | true |
 
 ## Development
 
-TabNest will be built with TypeScript and the VS Code Extension API. Stable, applicable functionality from [TabFold](https://github.com/skpaul82/TabFold) may be reused under its MIT license, with the original copyright and license notices retained alongside reused code.
+TypeScript, esbuild and the public VS Code extension API. No runtime dependencies, telemetry or network calls.
 
-Chrome is the UX reference. Because VS Code does not expose native tab-group headers or per-tab visibility through its public API, some behavior and visual details will require workarounds.
+```sh
+npm ci
+npm run compile
+npm test
+npm run check:security
+npm run test:integration
+```
 
-The initial goal is a functional extension installable through a `.vsix` package, followed by refinements based on everyday use.
+The integration suite needs a VS Code desktop environment; optionally set VSCODE_PATH to an installed executable. Press F5 for an Extension Development Host.
 
-## Status
+## Limitations
 
-Project initialized. Extension implementation and packaging are pending.
+VS Code does not expose native group chips or per-tab visibility. TabNest uses lightweight webview headers, editor decorations and close/reopen operations. Tab activation is inferred; a header already active may need the sidebar or command palette to toggle again. Colors can compete with Git decorations. Pinned tabs follow VS Code layout rules. Split support is URI-based (one group per resource); exact placement, scroll/cursor state, duplicate editors and non-file editors are not guaranteed. Missing files are skipped on session restoration. Desktop validation is required.
+
+## Attribution
+
+TabNest incorporates MIT-licensed code and tests from [TabFold](https://github.com/skpaul82/TabFold) by Sanjoy K Paul, upstream commit [db7d1b2](https://github.com/skpaul82/TabFold/commit/db7d1b24e4399c3bbf7c55189f670809d80b08b8). The original copyright and permission notice are retained in LICENSE. TabNest is independent from the upstream project.

@@ -1,0 +1,555 @@
+{
+  "name": "tabnest",
+  "displayName": "TabNest",
+  "description": "Chrome-inspired editor tab groups with safe collapse and workspace session restoration.",
+  "version": "0.1.0",
+  "publisher": "sudharsan-ak",
+  "license": "MIT",
+  "preview": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sudharsan-ak/TabNest.git"
+  },
+  "bugs": {
+    "url": "https://github.com/sudharsan-ak/TabNest/issues"
+  },
+  "homepage": "https://github.com/sudharsan-ak/TabNest#readme",
+  "keywords": [
+    "tabs",
+    "tab groups",
+    "group tabs",
+    "collapse tabs",
+    "organize tabs",
+    "tab manager",
+    "editor tabs",
+    "workspace",
+    "productivity",
+    "chrome tab groups",
+    "browser tab groups",
+    "privacy"
+  ],
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other",
+    "Visualization"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onStartupFinished",
+    "onWebviewPanel:tabNest.header"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": true
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "tabNest",
+          "title": "TabNest",
+          "icon": "media/activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "tabNest": [
+        {
+          "id": "tabNest.groups",
+          "name": "Groups",
+          "when": "config.tabNest.placement != top"
+        },
+        {
+          "id": "tabNest.saved",
+          "name": "Saved Groups",
+          "when": "config.tabNest.placement != top"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "tabNest.groups",
+        "contents": "No tab groups yet.\n[Group Current Tab](command:tabNest.addTabToNewGroup)\nTip: right-click any editor tab → **Add Tab to New Group**, or press **Cmd/Ctrl+K G**."
+      },
+      {
+        "view": "tabNest.saved",
+        "contents": "Save a group to reopen it later in this workspace."
+      }
+    ],
+    "commands": [
+      {
+        "command": "tabNest.addTabToNewGroup",
+        "title": "Add Tab to New Group",
+        "category": "TabNest",
+        "icon": "$(add)"
+      },
+      {
+        "command": "tabNest.addTabToGroup",
+        "title": "Add Tab to Group…",
+        "category": "TabNest"
+      },
+      {
+        "command": "tabNest.removeTabFromGroup",
+        "title": "Remove Tab from Group",
+        "category": "TabNest",
+        "icon": "$(close)"
+      },
+      {
+        "command": "tabNest.editGroup",
+        "title": "Edit Group (Name & Color)…",
+        "category": "TabNest",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "tabNest.toggleCollapse",
+        "title": "Collapse / Expand Group",
+        "category": "TabNest",
+        "icon": "$(fold)"
+      },
+      {
+        "command": "tabNest.collapseOthers",
+        "title": "Collapse Other Groups",
+        "category": "TabNest"
+      },
+      {
+        "command": "tabNest.collapseAll",
+        "title": "Collapse All Groups",
+        "category": "TabNest",
+        "icon": "$(collapse-all)"
+      },
+      {
+        "command": "tabNest.expandAll",
+        "title": "Expand All Groups",
+        "category": "TabNest",
+        "icon": "$(expand-all)"
+      },
+      {
+        "command": "tabNest.ungroup",
+        "title": "Ungroup",
+        "category": "TabNest"
+      },
+      {
+        "command": "tabNest.closeGroup",
+        "title": "Close Group",
+        "category": "TabNest",
+        "icon": "$(close-all)"
+      },
+      {
+        "command": "tabNest.switchGroup",
+        "title": "Switch Group…",
+        "category": "TabNest"
+      },
+      {
+        "command": "tabNest.saveGroup",
+        "title": "Save Group",
+        "category": "TabNest",
+        "icon": "$(save)"
+      },
+      {
+        "command": "tabNest.restoreSaved",
+        "title": "Restore Saved Group",
+        "category": "TabNest",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "tabNest.deleteSaved",
+        "title": "Delete Saved Group",
+        "category": "TabNest",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "tabNest.resetAll",
+        "title": "Ungroup All Tabs",
+        "category": "TabNest"
+      },
+      {
+        "command": "tabNest.nextEditorSkipHeader",
+        "title": "Open Next Editor (Skip Group Headers)",
+        "category": "TabNest"
+      },
+      {
+        "command": "tabNest.previousEditorSkipHeader",
+        "title": "Open Previous Editor (Skip Group Headers)",
+        "category": "TabNest"
+      }
+    ],
+    "menus": {
+      "editor/title/context": [
+        {
+          "command": "tabNest.addTabToNewGroup",
+          "group": "1_tabgroups@1",
+          "when": "resource"
+        },
+        {
+          "command": "tabNest.addTabToGroup",
+          "group": "1_tabgroups@2",
+          "when": "resource"
+        },
+        {
+          "command": "tabNest.removeTabFromGroup",
+          "group": "1_tabgroups@3",
+          "when": "resource"
+        },
+        {
+          "command": "tabNest.editGroup",
+          "group": "2_tabnestGroup@1",
+          "when": "resource"
+        },
+        {
+          "command": "tabNest.toggleCollapse",
+          "group": "2_tabnestGroup@2",
+          "when": "resource"
+        },
+        {
+          "command": "tabNest.saveGroup",
+          "group": "2_tabnestGroup@3",
+          "when": "resource"
+        },
+        {
+          "command": "tabNest.ungroup",
+          "group": "2_tabnestGroup@4",
+          "when": "resource"
+        },
+        {
+          "command": "tabNest.closeGroup",
+          "group": "2_tabnestGroup@5",
+          "when": "resource"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "tabNest.addTabToNewGroup",
+          "when": "view == tabNest.groups",
+          "group": "navigation@1"
+        },
+        {
+          "command": "tabNest.collapseAll",
+          "when": "view == tabNest.groups",
+          "group": "navigation@2"
+        },
+        {
+          "command": "tabNest.expandAll",
+          "when": "view == tabNest.groups",
+          "group": "navigation@3"
+        },
+        {
+          "command": "tabNest.resetAll",
+          "when": "view == tabNest.groups",
+          "group": "9_reset"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "tabNest.toggleCollapse",
+          "when": "view == tabNest.groups && viewItem =~ /^group/",
+          "group": "inline@1"
+        },
+        {
+          "command": "tabNest.editGroup",
+          "when": "view == tabNest.groups && viewItem =~ /^group/",
+          "group": "inline@2"
+        },
+        {
+          "command": "tabNest.closeGroup",
+          "when": "view == tabNest.groups && viewItem =~ /^group/",
+          "group": "inline@3"
+        },
+        {
+          "command": "tabNest.editGroup",
+          "when": "view == tabNest.groups && viewItem =~ /^group/",
+          "group": "1_edit@1"
+        },
+        {
+          "command": "tabNest.toggleCollapse",
+          "when": "view == tabNest.groups && viewItem =~ /^group/",
+          "group": "1_edit@2"
+        },
+        {
+          "command": "tabNest.collapseOthers",
+          "when": "view == tabNest.groups && viewItem =~ /^group/",
+          "group": "1_edit@3"
+        },
+        {
+          "command": "tabNest.saveGroup",
+          "when": "view == tabNest.groups && viewItem =~ /^group/",
+          "group": "2_save@1"
+        },
+        {
+          "command": "tabNest.ungroup",
+          "when": "view == tabNest.groups && viewItem =~ /^group/",
+          "group": "3_close@1"
+        },
+        {
+          "command": "tabNest.closeGroup",
+          "when": "view == tabNest.groups && viewItem =~ /^group/",
+          "group": "3_close@2"
+        },
+        {
+          "command": "tabNest.removeTabFromGroup",
+          "when": "view == tabNest.groups && viewItem == member",
+          "group": "inline"
+        },
+        {
+          "command": "tabNest.addTabToGroup",
+          "when": "view == tabNest.groups && viewItem == ungrouped",
+          "group": "1_group@1"
+        },
+        {
+          "command": "tabNest.addTabToNewGroup",
+          "when": "view == tabNest.groups && viewItem == ungrouped",
+          "group": "1_group@2"
+        },
+        {
+          "command": "tabNest.restoreSaved",
+          "when": "view == tabNest.saved && viewItem == saved",
+          "group": "inline@1"
+        },
+        {
+          "command": "tabNest.deleteSaved",
+          "when": "view == tabNest.saved && viewItem == saved",
+          "group": "inline@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "tabNest.removeTabFromGroup",
+          "when": "activeEditor"
+        },
+        {
+          "command": "tabNest.restoreSaved",
+          "when": "false"
+        },
+        {
+          "command": "tabNest.deleteSaved",
+          "when": "false"
+        },
+        {
+          "command": "tabNest.nextEditorSkipHeader",
+          "when": "false"
+        },
+        {
+          "command": "tabNest.previousEditorSkipHeader",
+          "when": "false"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "tabNest.addTabToGroup",
+        "key": "ctrl+k g",
+        "mac": "cmd+k g"
+      },
+      {
+        "command": "tabNest.switchGroup",
+        "key": "ctrl+k shift+g",
+        "mac": "cmd+k shift+g"
+      },
+      {
+        "command": "tabNest.toggleCollapse",
+        "key": "ctrl+k alt+g",
+        "mac": "cmd+k alt+g"
+      },
+      {
+        "command": "tabNest.nextEditorSkipHeader",
+        "key": "ctrl+pagedown",
+        "mac": "cmd+alt+right",
+        "when": "tabNest.nextIsHeader && !terminalFocus"
+      },
+      {
+        "command": "tabNest.nextEditorSkipHeader",
+        "key": "ctrl+pagedown",
+        "mac": "cmd+shift+]",
+        "when": "tabNest.nextIsHeader && !terminalFocus"
+      },
+      {
+        "command": "tabNest.previousEditorSkipHeader",
+        "key": "ctrl+pageup",
+        "mac": "cmd+alt+left",
+        "when": "tabNest.prevIsHeader && !terminalFocus"
+      },
+      {
+        "command": "tabNest.previousEditorSkipHeader",
+        "key": "ctrl+pageup",
+        "mac": "cmd+shift+[",
+        "when": "tabNest.prevIsHeader && !terminalFocus"
+      }
+    ],
+    "configuration": {
+      "title": "TabNest",
+      "properties": {
+        "tabNest.placement": {
+          "type": "string",
+          "enum": [
+            "top+side",
+            "top",
+            "side"
+          ],
+          "enumDescriptions": [
+            "Show groups on the editor tab bar and in the sidebar.",
+            "Tab bar only (the sidebar view is hidden).",
+            "Sidebar only: tabs are not colored, reordered or given header tabs."
+          ],
+          "default": "top+side",
+          "description": "Where tab groups are shown."
+        },
+        "tabNest.headerTabs": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a small header tab (like Chrome's group chip) in front of each group. Click it to collapse or expand the group."
+        },
+        "tabNest.colorTabs": {
+          "type": "boolean",
+          "default": true,
+          "description": "Color grouped tab titles with their group color. Requires 'workbench.editor.decorations.colors'."
+        },
+        "tabNest.badgeStyle": {
+          "type": "string",
+          "enum": [
+            "letter",
+            "dot",
+            "none"
+          ],
+          "default": "none",
+          "description": "Badge shown on grouped tabs: the group's first letter, a dot, or nothing. Requires 'workbench.editor.decorations.badges'."
+        },
+        "tabNest.joinByPosition": {
+          "type": "boolean",
+          "default": true,
+          "description": "Join or leave a group when dragging a tab across its boundary."
+        },
+        "tabNest.unsavedChanges": {
+          "type": "string",
+          "enum": [
+            "block",
+            "prompt"
+          ],
+          "default": "block",
+          "description": "Block collapse/close when a group contains unsaved edits, or explicitly prompt to save."
+        },
+        "tabNest.autoAddNewTabs": {
+          "type": "boolean",
+          "default": false,
+          "description": "Add newly opened file tabs to the previously active group."
+        },
+        "tabNest.autoExpandOnOpen": {
+          "type": "boolean",
+          "default": true,
+          "description": "Expand a collapsed group when one of its files is opened manually."
+        }
+      }
+    },
+    "colors": [
+      {
+        "id": "tabNest.grey",
+        "description": "Grey tab group",
+        "defaults": {
+          "dark": "#BDC1C6",
+          "light": "#5F6368",
+          "highContrast": "#DADCE0",
+          "highContrastLight": "#3C4043"
+        }
+      },
+      {
+        "id": "tabNest.blue",
+        "description": "Blue tab group",
+        "defaults": {
+          "dark": "#8AB4F8",
+          "light": "#1A73E8",
+          "highContrast": "#8AB4F8",
+          "highContrastLight": "#174EA6"
+        }
+      },
+      {
+        "id": "tabNest.red",
+        "description": "Red tab group",
+        "defaults": {
+          "dark": "#F28B82",
+          "light": "#D93025",
+          "highContrast": "#F28B82",
+          "highContrastLight": "#A50E0E"
+        }
+      },
+      {
+        "id": "tabNest.yellow",
+        "description": "Yellow tab group",
+        "defaults": {
+          "dark": "#FDD663",
+          "light": "#B06000",
+          "highContrast": "#FDD663",
+          "highContrastLight": "#8A4A00"
+        }
+      },
+      {
+        "id": "tabNest.green",
+        "description": "Green tab group",
+        "defaults": {
+          "dark": "#81C995",
+          "light": "#1E8E3E",
+          "highContrast": "#81C995",
+          "highContrastLight": "#0D652D"
+        }
+      },
+      {
+        "id": "tabNest.pink",
+        "description": "Pink tab group",
+        "defaults": {
+          "dark": "#FF8BCB",
+          "light": "#D01884",
+          "highContrast": "#FF8BCB",
+          "highContrastLight": "#9C166B"
+        }
+      },
+      {
+        "id": "tabNest.purple",
+        "description": "Purple tab group",
+        "defaults": {
+          "dark": "#D7AEFB",
+          "light": "#A142F4",
+          "highContrast": "#D7AEFB",
+          "highContrastLight": "#681DA8"
+        }
+      },
+      {
+        "id": "tabNest.cyan",
+        "description": "Cyan tab group",
+        "defaults": {
+          "dark": "#78D9EC",
+          "light": "#007B83",
+          "highContrast": "#78D9EC",
+          "highContrastLight": "#00565C"
+        }
+      },
+      {
+        "id": "tabNest.orange",
+        "description": "Orange tab group",
+        "defaults": {
+          "dark": "#FCAD70",
+          "light": "#E8710A",
+          "highContrast": "#FCAD70",
+          "highContrastLight": "#A04A00"
+        }
+      }
+    ]
+  },
+  "scripts": {
+    "compile": "npm run typecheck && node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/*.test.ts\"",
+    "package": "npm run typecheck && npm test && npm run check:security && node esbuild.mjs --production && vsce package --no-dependencies",
+    "check:security": "node scripts/check-security.mjs",
+    "test:integration": "node esbuild.mjs && node test-integration/run.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "1.90.0",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^3.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.9.0"
+  }
+}
