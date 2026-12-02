@@ -23,3 +23,9 @@
 - Remember the last real editor and suppress inferred header toggles during startup recovery.
 - Keep GitHub Actions available for manual dispatch only; local build and validation remain the default.
 - Native header title color and continuous underline remain unavailable through the public API; retain existing indicators.
+
+### Context-menu targeting (PR 1, commit 4)
+
+- Resolve synthetic header context even when the provided resource URI is not a group member.
+- Keep Tabs in Group available on inactive headers and show the sole group directly when the header cannot be identified; ask which group when multiple groups are ambiguous.
+- Avoid applying group-changing commands to an unrelated active tab when the clicked target cannot be resolved.

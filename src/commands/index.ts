@@ -18,21 +18,53 @@ export function registerCommands(store: GroupStore, controller: Controller, save
     return uri ? [uri.toString()] : [];
   };
 
-  /** Group a command applies to: tree node, else the active tab's group, else ask. */
-  const targetGroup = async (arg?: unknown, context?: unknown): Promise<Group | undefined> => {
-    const editor = [arg, context].find((x): x is {groupId?: number; editorIndex: number} => !!x && typeof x === 'object' && 'editorIndex' in x && typeof x.editorIndex === 'number');
-    if (editor) {
-      // VS Code's opaque groupId is not a view column; use a URI or the active pane only when no ambiguous split exists.
-      if (arg instanceof vscode.Uri) return store.groupOf(arg.toString());
-      if (vscode.window.tabGroups.all.length === 1) {
-        const tab = vscode.window.tabGroups.activeTabGroup.tabs[editor.editorIndex];
-        if (tab) { const id = controller.headers.groupIdForTab(tab); if (id) return store.get(id); const uri = tabUri(tab); if (uri) return store.groupOf(uri.toString()); }
-      }
-      return pickGroup(store, 'Choose the tab group');
+  /** Resolve the clicked tab before considering the active editor. Never guess a target
+   * for a group-changing command when VS Code does not expose enough context. */
+  const targetGroup = async (args: unknown[], selectOnlyGroup = false): Promise<Group | undefined> => {
+    const fallback = () => {
+      const groups = store.all();
+      return selectOnlyGroup && groups.length === 1
+        ? Promise.resolve(groups[0])
+        : pickGroup(store, 'Choose the tab group');
+    };
+    const node = args.find(isNode);
+    if (node && (node.kind === 'group' || node.kind === 'member')) {
+      return store.get(node.groupId) ?? fallback();
     }
-    if (isNode(arg) && (arg.kind === 'group' || arg.kind === 'member')) return store.get(arg.groupId);
-    if (arg instanceof vscode.Uri) return store.groupOf(arg.toString());
-    return controller.activeGroup() ?? pickGroup(store, 'Which group?');
+
+    // editor/title/context normally sends a resource URI followed by an editor context.
+    // A webview may have a synthetic URI or no URI at all. Handle the index even then,
+    // including context delivered inside an array.
+    const flattened = args.flatMap((value) => Array.isArray(value) ? value : [value]);
+    const resource = flattened.find((value): value is vscode.Uri => value instanceof vscode.Uri);
+    const resourceGroup = resource && store.groupOf(resource.toString());
+    if (resourceGroup) return resourceGroup;
+    const editor = flattened.find((value): value is { groupId?: number; editorIndex: number } =>
+      !!value && typeof value === 'object' && 'editorIndex' in value &&
+      typeof value.editorIndex === 'number' && Number.isInteger(value.editorIndex) && value.editorIndex >= 0);
+    const groupForTab = (tab: vscode.Tab): Group | undefined => {
+      const id = controller.headers.groupIdForTab(tab);
+      if (id) return store.get(id);
+      const uri = tabUri(tab);
+      return uri ? store.groupOf(uri.toString()) : undefined;
+    };
+
+    if (editor) {
+      // Workbench groupId is opaque and cannot be mapped to TabGroup.viewColumn
+      // through the public API. Resolve only if all possible indexed tabs agree.
+      const candidates = vscode.window.tabGroups.all
+        .map((pane) => pane.tabs[editor.editorIndex])
+        .filter((tab): tab is vscode.Tab => !!tab);
+      const matches = candidates.map(groupForTab);
+      const first = matches[0];
+      if (first && matches.every((group) => group?.id === first.id)) return first;
+      return fallback();
+    }
+
+    // An explicit but unresolved context must not accidentally target another
+    // active group (especially for Ungroup / Close Group).
+    if (resource || flattened.some((value) => value !== undefined && value !== null)) return fallback();
+    return controller.activeGroup() ?? fallback();
   };
 
   const newGroup = async (uris: string[]) => {
@@ -72,8 +104,8 @@ export function registerCommands(store: GroupStore, controller: Controller, save
     void vscode.window.showInformationMessage(`Saved "${displayName(g)}" (${g.members.length} tabs). Restore it from Saved Groups.`);
   };
 
-  const withGroup = (fn: (g: Group) => unknown) => async (arg?: unknown, context?: unknown) => {
-    const g = await targetGroup(arg, context);
+  const withGroup = (fn: (g: Group) => unknown, selectOnlyGroup = false) => async (...args: unknown[]) => {
+    const g = await targetGroup(args, selectOnlyGroup);
     if (g) await fn(g);
   };
 
@@ -111,7 +143,7 @@ export function registerCommands(store: GroupStore, controller: Controller, save
         matchOnDescription: true,
       });
       if (choice) await controller.openMember(g.id, choice.uri);
-    })),
+    }, true)),
     reg('tabNest.editGroup', withGroup((g) => edit(g))),
     reg('tabNest.toggleCollapse', withGroup((g) => controller.toggle(g.id))),
     reg('tabNest.toggleHeader', async (id: unknown) => { if (typeof id === 'string' && store.get(id)) await controller.toggle(id); }),

@@ -227,8 +227,7 @@
         },
         {
           "command": "tabNest.tabsInGroup",
-          "group": "2_tabnestGroup@0",
-          "when": "resource || activeWebviewPanelId == 'tabNest.header'"
+          "group": "2_tabnestGroup@0"
         }
       ],
       "view/title": [
