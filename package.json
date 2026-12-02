@@ -83,18 +83,18 @@
     "commands": [
       {
         "command": "tabNest.addTabToNewGroup",
-        "title": "Add Tab to New Group",
+        "title": "Add Tabs to New Group",
         "category": "TabNest",
         "icon": "$(add)"
       },
       {
         "command": "tabNest.addTabToGroup",
-        "title": "Add Tab to Group…",
+        "title": "Add Tabs to Group…",
         "category": "TabNest"
       },
       {
         "command": "tabNest.removeTabFromGroup",
-        "title": "Remove Tab from Group",
+        "title": "Remove Tabs from Group",
         "category": "TabNest",
         "icon": "$(close)"
       },
@@ -192,6 +192,29 @@
         "command": "tabNest.toggleDisplayMode",
         "title": "Toggle Compact / Classic Mode",
         "category": "TabNest"
+      },
+      {
+        "command": "tabNest.addSelectedTabsToNewGroup",
+        "title": "Add Tabs to New Group",
+        "category": "TabNest",
+        "icon": "$(add)"
+      },
+      {
+        "command": "tabNest.addSelectedTabsToGroup",
+        "title": "Add Tabs to Group…",
+        "category": "TabNest"
+      },
+      {
+        "command": "tabNest.removeSelectedTabsFromGroup",
+        "title": "Remove Tabs from Group",
+        "category": "TabNest",
+        "icon": "$(close)"
+      },
+      {
+        "command": "tabNest.selectTabsToGroup",
+        "title": "Select Tabs to Group…",
+        "category": "TabNest",
+        "icon": "$(checklist)"
       }
     ],
     "menus": {
@@ -199,17 +222,17 @@
         {
           "command": "tabNest.addTabToNewGroup",
           "group": "1_tabgroups@1",
-          "when": "resource"
+          "when": "resource && !multipleEditorsSelectedInGroup"
         },
         {
           "command": "tabNest.addTabToGroup",
           "group": "1_tabgroups@2",
-          "when": "resource"
+          "when": "resource && !multipleEditorsSelectedInGroup"
         },
         {
           "command": "tabNest.removeTabFromGroup",
           "group": "1_tabgroups@3",
-          "when": "resource"
+          "when": "resource && !multipleEditorsSelectedInGroup"
         },
         {
           "command": "tabNest.editGroup",
@@ -239,6 +262,21 @@
         {
           "command": "tabNest.tabsInGroup",
           "group": "2_tabnestGroup@0"
+        },
+        {
+          "command": "tabNest.addSelectedTabsToNewGroup",
+          "group": "1_tabgroups@1",
+          "when": "resource && multipleEditorsSelectedInGroup"
+        },
+        {
+          "command": "tabNest.addSelectedTabsToGroup",
+          "group": "1_tabgroups@2",
+          "when": "resource && multipleEditorsSelectedInGroup"
+        },
+        {
+          "command": "tabNest.removeSelectedTabsFromGroup",
+          "group": "1_tabgroups@3",
+          "when": "resource && multipleEditorsSelectedInGroup"
         }
       ],
       "view/title": [
@@ -354,6 +392,18 @@
         },
         {
           "command": "tabNest.previousEditorSkipHeader",
+          "when": "false"
+        },
+        {
+          "command": "tabNest.addSelectedTabsToNewGroup",
+          "when": "false"
+        },
+        {
+          "command": "tabNest.addSelectedTabsToGroup",
+          "when": "false"
+        },
+        {
+          "command": "tabNest.removeSelectedTabsFromGroup",
           "when": "false"
         }
       ],

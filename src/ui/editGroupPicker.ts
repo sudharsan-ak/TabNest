@@ -18,7 +18,7 @@ export function editGroupPicker(opts: { title: string; name: string; color: Grou
   return new Promise((resolve) => {
     const qp = vscode.window.createQuickPick<Item>();
     qp.title = opts.title;
-    qp.placeholder = 'Group name — then pick a color and press Enter';
+    qp.placeholder = 'Group name - then pick a color and press Enter';
     qp.value = opts.name;
     qp.matchOnDescription = false;
     const colorItems: Item[] = GROUP_COLORS.map((c) => ({

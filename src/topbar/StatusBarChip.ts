@@ -6,7 +6,10 @@ import { config } from '../config.ts';
 /** Classic: active group picker. Compact: one direct toggle per group. */
 export class StatusBarChip implements vscode.Disposable {
   private readonly item = vscode.window.createStatusBarItem('tabNest.current', vscode.StatusBarAlignment.Left, 100);
-  private readonly groupItems = new Map<string, { item: vscode.StatusBarItem; priority: number }>();
+  private readonly groupItems = new Map<string, vscode.StatusBarItem>();
+  private groupOrder: string[] = [];
+  // Equal priorities prevent other extensions' integer priorities from splitting the block.
+  private static readonly GROUP_PRIORITY = 100.125;
 
   private readonly store: GroupStore;
   private readonly activeGroup: () => Group | undefined;
@@ -32,19 +35,25 @@ export class StatusBarChip implements vscode.Disposable {
         this.item.tooltip = 'TabNest: Manage Groups';
         this.item.show();
       }
-      const ids = new Set(groups.map(g => g.id));
-      for (const [id, entry] of this.groupItems) {
-        if (!ids.has(id)) { entry.item.dispose(); this.groupItems.delete(id); }
+      const order = groups.map(g => g.id);
+      const surviving = this.groupOrder.filter(id => order.includes(id));
+      const expected = [...surviving, ...order.filter(id => !surviving.includes(id))];
+      // Same-priority items from one extension keep their insertion order. Rebuild
+      // only when the relative order actually changes, not on ordinary focus events.
+      if (expected.some((id,i) => id !== order[i])) {
+        for (const item of this.groupItems.values()) item.dispose();
+        this.groupItems.clear();
       }
-      groups.forEach((g, index) => {
-        const priority = 100 - index;
-        let entry = this.groupItems.get(g.id);
-        if (!entry || entry.priority !== priority) {
-          entry?.item.dispose();
-          entry = { item: vscode.window.createStatusBarItem(`tabNest.group.${g.id}`, vscode.StatusBarAlignment.Left, priority), priority };
-          this.groupItems.set(g.id, entry);
+      for (const [id, item] of this.groupItems) {
+        if (!order.includes(id)) { item.dispose(); this.groupItems.delete(id); }
+      }
+      this.groupOrder = order;
+      groups.forEach(g => {
+        let item = this.groupItems.get(g.id);
+        if (!item) {
+          item = vscode.window.createStatusBarItem(`tabNest.group.${g.id}`, vscode.StatusBarAlignment.Left, StatusBarChip.GROUP_PRIORITY);
+          this.groupItems.set(g.id, item);
         }
-        const item = entry.item;
         const hidden = hiddenMembers(g).length;
         const name = displayName(g);
         item.name = `TabNest: ${name}`;
@@ -61,8 +70,9 @@ export class StatusBarChip implements vscode.Disposable {
       });
       return;
     }
-    for (const entry of this.groupItems.values()) entry.item.dispose();
+    for (const item of this.groupItems.values()) item.dispose();
     this.groupItems.clear();
+    this.groupOrder = [];
     const g = this.activeGroup();
     if (g && !config().compact) {
       this.item.text = `$(circle-large-filled) ${displayName(g)}${g.collapsed ? ' (collapsed)' : ''}`;
@@ -78,7 +88,7 @@ export class StatusBarChip implements vscode.Disposable {
 
   dispose(): void {
     this.item.dispose();
-    for (const entry of this.groupItems.values()) entry.item.dispose();
+    for (const item of this.groupItems.values()) item.dispose();
     this.groupItems.clear();
   }
 }

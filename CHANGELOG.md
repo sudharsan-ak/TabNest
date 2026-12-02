@@ -50,3 +50,10 @@
 - Reuse the native group picker with file list, expand/collapse, edit, save, ungroup and close actions.
 - Remember neighboring real tabs when collapsing a group so compact reopening restores its logical position; keep existing drag semantics for visible groups.
 - Keep manual CI and local validation unchanged.
+
+### Bulk grouping and status bar polish (PR 1, commit 9)
+
+- Use plural labels for add/remove tab commands and the title TabNest - Manage Groups.
+- Support multiple URI and sidebar selections in current tab order, with a native checkbox picker when VS Code exposes only the clicked tab.
+- Add a bulk grouping entry to the manager and Command Palette.
+- Give compact status bar groups a common priority to keep them adjacent and recreate their order only when needed.

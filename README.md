@@ -61,3 +61,7 @@ VS Code does not expose native group chips or per-tab visibility. TabNest uses l
 ## Attribution
 
 TabNest incorporates MIT-licensed code and tests from [TabFold](https://github.com/skpaul82/TabFold) by Sanjoy K Paul, upstream commit [db7d1b2](https://github.com/skpaul82/TabFold/commit/db7d1b24e4399c3bbf7c55189f670809d80b08b8). The original copyright and permission notice are retained in LICENSE. TabNest is independent from the upstream project.
+
+### Bulk grouping
+
+Use Ctrl+Click or Shift+Click to select file tabs, then right-click and choose **Add Tabs to New Group** or **Add Tabs to Group…**. If VS Code only supplies the clicked tab, TabNest opens a checkbox picker for you to confirm the other files. You can also use **Select tabs to group…** in the group manager or Command Palette without selecting tabs first. Selected files are processed in their current tab order.

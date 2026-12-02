@@ -4,18 +4,69 @@ import { COLOR_EMOJI, displayName, hiddenMembers, type Group } from '../model/ty
 import type { Controller } from '../controller.ts';
 import { isNode, type Node, type SavedTree } from '../sidebar/GroupTree.ts';
 import { editGroupPicker, type PickerAction } from '../ui/editGroupPicker.ts';
-import { isHeaderTab, tabUri } from '../tabs/tabs.ts';
+import { allTabs, isHeaderTab, tabUri } from '../tabs/tabs.ts';
 
 export function registerCommands(store: GroupStore, controller: Controller, saved: SavedTree): vscode.Disposable[] {
-  /** Tabs a command applies to: tree selection, a right-clicked editor tab, or the active tab. */
-  const targetUris = (arg?: unknown, selection?: unknown): string[] => {
-    const nodes = Array.isArray(selection) && selection.length && selection.every(isNode) ? (selection as Node[]) : isNode(arg) ? [arg] : [];
-    if (nodes.length) return nodes.flatMap((n) => (n.kind === 'member' || n.kind === 'ungrouped' ? [n.uri] : []));
-    if (Array.isArray(selection) && selection.length && selection.every((u) => u instanceof vscode.Uri)) return selection.map((u) => u.toString());
-    if (arg instanceof vscode.Uri) return [arg.toString()];
+  /** Retain the actual editor order, not the sequence in which tabs were selected. */
+  const orderedUris = (uris: readonly string[]): string[] => {
+    const wanted = new Set(uris);
+    const ordered = allTabs().flatMap(t => {
+      const uri = tabUri(t)?.toString();
+      return uri && wanted.delete(uri) ? [uri] : [];
+    });
+    return [...ordered, ...wanted];
+  };
+
+  /** The editor title menu can supply only one URI and an opaque editor context.
+   * Also accept URI arrays (including explicit programmatic calls) and tree selections. */
+  const targetUris = (...args: unknown[]): string[] => {
+    const arrays = args.filter(Array.isArray);
+    const nodes = arrays.find(a => a.length && a.every(isNode)) as Node[] | undefined;
+    if (nodes) return orderedUris(nodes.flatMap(n => n.kind === 'member' || n.kind === 'ungrouped' ? [n.uri] : []));
+    const selection = arrays.find(a => a.length && a.every(u => u instanceof vscode.Uri)) as vscode.Uri[] | undefined;
+    if (selection) return orderedUris(selection.map(u => u.toString()));
+    const node = args.find(isNode);
+    if (node) return node.kind === 'member' || node.kind === 'ungrouped' ? [node.uri] : [];
+    const resources = args.filter((a): a is vscode.Uri => a instanceof vscode.Uri);
+    if (resources.length) return orderedUris(resources.map(u => u.toString()));
+    // Never treat a synthetic webview or an unresolved explicit context as the active file.
+    if (args.some(a => a !== undefined && a !== null)) return [];
     const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
     const uri = tab && tabUri(tab);
     return uri ? [uri.toString()] : [];
+  };
+
+  /** A native checkbox picker is the safe fallback when the selected tab URIs
+   * aren't provided by the workbench. Only explicitly checked files are changed. */
+  const pickTabs = async (initial: readonly string[] = [], groupedOnly = false): Promise<string[] | undefined> => {
+    type Item = vscode.QuickPickItem & { uri: string };
+    const items: Item[] = [];
+    const seen = new Set<string>();
+    for (const tab of allTabs()) {
+      const resource = tabUri(tab);
+      if (!resource) continue;
+      const uri = resource.toString();
+      const group = store.groupOf(uri);
+      if (seen.has(uri) || (groupedOnly && !group)) continue;
+      seen.add(uri);
+      items.push({
+        label: tab.label,
+        description: [group ? displayName(group) : 'Ungrouped', vscode.workspace.asRelativePath(resource)].join(' · '),
+        uri,
+        picked: initial.includes(uri),
+      });
+    }
+    if (!items.length) {
+      void vscode.window.showInformationMessage(groupedOnly ? 'No grouped file tabs are open.' : 'No file tabs are open.');
+      return undefined;
+    }
+    const choice = await vscode.window.showQuickPick(items, {
+      title: groupedOnly ? 'Select tabs to remove from groups' : 'Select tabs to group',
+      placeHolder: 'Check the files to include, then press Enter',
+      canPickMany: true,
+      matchOnDescription: true,
+    });
+    return choice ? orderedUris(choice.map(item => item.uri)) : undefined;
   };
 
   /** Resolve the clicked tab before considering the active editor. Never guess a target
@@ -74,7 +125,12 @@ export function registerCommands(store: GroupStore, controller: Controller, save
     }
     // Like Chrome: the group exists immediately; naming it is optional.
     const res = await editGroupPicker({ title: 'New tab group', name: '', color: store.nextColor() });
-    if (res && !('action' in res)) controller.createGroup(uris, res);
+    if (res && !('action' in res)) {
+      const stillOpen = new Set(allTabs().map(t => tabUri(t)?.toString()));
+      const available = orderedUris(uris.filter(u => stillOpen.has(u)));
+      if (available.length) controller.createGroup(available, res);
+      else void vscode.window.showInformationMessage('The selected files are no longer open.');
+    }
   };
 
   const edit = async (g: Group, withActions = true) => {
@@ -124,26 +180,47 @@ export function registerCommands(store: GroupStore, controller: Controller, save
       if (choice) await controller.openMember(g.id, choice.uri);
   };
 
+  const addToGroup = async (uris: string[]) => {
+    if (!uris.length) return;
+    const choice = await pickGroup(store, 'Add tabs to group', true);
+    if (choice === 'new') await newGroup(uris);
+    else if (choice) {
+      const stillOpen = new Set(allTabs().map(t => tabUri(t)?.toString()));
+      const available = orderedUris(uris.filter(u => stillOpen.has(u)));
+      if (available.length) await controller.addToGroup(choice.id, available);
+      else void vscode.window.showInformationMessage('The selected files are no longer open.');
+    }
+  };
+
+  const removeFromGroup = async (uris: string[]) => {
+    const members = uris.filter(u => store.groupOf(u));
+    if (!members.length) {
+      void vscode.window.showInformationMessage('The selected tabs are not in a group.');
+      return;
+    }
+    await controller.removeFromGroup(members);
+  };
+
+  const bulk = async (args: unknown[], action: (uris: string[]) => Promise<void>, groupedOnly = false) => {
+    const supplied = targetUris(...args);
+    const selected = supplied.length > 1 ? supplied : await pickTabs(supplied, groupedOnly);
+    if (selected?.length) await action(selected);
+  };
+
+  const selectTabsToGroup = async () => {
+    const selected = await pickTabs(targetUris());
+    if (selected?.length) await addToGroup(selected);
+  };
+
   const reg = vscode.commands.registerCommand;
   return [
-    reg('tabNest.addTabToNewGroup', (arg?: unknown, sel?: unknown) => newGroup(targetUris(arg, sel))),
-
-    reg('tabNest.addTabToGroup', async (arg?: unknown, sel?: unknown) => {
-      const uris = targetUris(arg, sel);
-      if (!uris.length) return;
-      const choice = await pickGroup(store, 'Add tab to group', true);
-      if (choice === 'new') await newGroup(uris);
-      else if (choice) await controller.addToGroup(choice.id, uris);
-    }),
-
-    reg('tabNest.removeTabFromGroup', async (arg?: unknown, sel?: unknown) => {
-      const uris = targetUris(arg, sel).filter((u) => store.groupOf(u));
-      if (!uris.length) {
-        void vscode.window.showInformationMessage('This tab is not in a group.');
-        return;
-      }
-      await controller.removeFromGroup(uris);
-    }),
+    reg('tabNest.addTabToNewGroup', (...args: unknown[]) => newGroup(targetUris(...args))),
+    reg('tabNest.addTabToGroup', (...args: unknown[]) => addToGroup(targetUris(...args))),
+    reg('tabNest.removeTabFromGroup', (...args: unknown[]) => removeFromGroup(targetUris(...args))),
+    reg('tabNest.addSelectedTabsToNewGroup', (...args: unknown[]) => bulk(args, newGroup)),
+    reg('tabNest.addSelectedTabsToGroup', (...args: unknown[]) => bulk(args, addToGroup)),
+    reg('tabNest.removeSelectedTabsFromGroup', (...args: unknown[]) => bulk(args, removeFromGroup, true)),
+    reg('tabNest.selectTabsToGroup', selectTabsToGroup),
 
     reg('tabNest.tabsInGroup', withGroup(showFiles, true)),
     reg('tabNest.editGroup', withGroup((g) => edit(g))),
@@ -163,8 +240,8 @@ export function registerCommands(store: GroupStore, controller: Controller, save
     reg('tabNest.nextEditorSkipHeader', () => skipHeaders(controller, 'workbench.action.nextEditor')),
     reg('tabNest.previousEditorSkipHeader', () => skipHeaders(controller, 'workbench.action.previousEditor')),
 
-    reg('tabNest.switchGroup', () => switchGroup(store, controller, newGroup, edit, targetUris, showFiles, save)),
-    reg('tabNest.manageGroups', () => switchGroup(store, controller, newGroup, edit, targetUris, showFiles, save)),
+    reg('tabNest.switchGroup', () => switchGroup(store, controller, newGroup, edit, targetUris, showFiles, save, selectTabsToGroup)),
+    reg('tabNest.manageGroups', () => switchGroup(store, controller, newGroup, edit, targetUris, showFiles, save, selectTabsToGroup)),
     reg('tabNest.toggleDisplayMode', async () => {
       const settings = vscode.workspace.getConfiguration('tabNest');
       const current = settings.get<string>('displayMode','compact');
@@ -236,8 +313,9 @@ async function switchGroup(
   targetUris: () => string[],
   showFiles: (g: Group) => Promise<void>,
   save: (g: Group) => void,
+  selectTabsToGroup: () => Promise<void>,
 ): Promise<void> {
-  type Item = vscode.QuickPickItem & { group?: Group; isNew?: boolean };
+  type Item = vscode.QuickPickItem & { group?: Group; isNew?: boolean; isBulk?: boolean };
   const btn = {
     files: { iconPath: new vscode.ThemeIcon('list-unordered'), tooltip: 'Tabs in group' },
     edit: { iconPath: new vscode.ThemeIcon('edit'), tooltip: 'Edit name & color; more actions' },
@@ -257,10 +335,11 @@ async function switchGroup(
     })),
     { label: '', kind: vscode.QuickPickItemKind.Separator },
     { label: '$(add)  Add current tab to a new group', isNew: true },
+    { label: '$(checklist)  Select tabs to group…', isBulk: true },
   ];
 
   const qp = vscode.window.createQuickPick<Item>();
-  qp.title = 'TabNest — Manage Groups';
+  qp.title = 'TabNest - Manage Groups';
   qp.placeholder = 'Jump to a group (Enter) · use buttons for files and actions';
   qp.items = build();
   let hidden = false;
@@ -285,7 +364,8 @@ async function switchGroup(
   qp.onDidAccept(async () => {
     const item = qp.selectedItems[0];
     qp.hide();
-    if (item?.isNew) await newGroup(targetUris());
+    if (item?.isBulk) await selectTabsToGroup();
+    else if (item?.isNew) await newGroup(targetUris());
     else if (item?.group) await controller.focusGroup(item.group.id);
   });
   qp.onDidHide(() => { hidden = true; qp.dispose(); });
