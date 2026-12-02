@@ -121,3 +121,35 @@ test('partial visibility survives reload and keeps membership on close', async (
   restored.update(g.id,{collapsed:false});
   assert.equal(restored.get(g.id)?.visibleMembers,undefined);
 });
+
+test('saved group follows live changes and unsaving leaves the group intact', async () => {
+  const ws = mem();
+  const s = new GroupStore(ws);
+  const g = s.create({name:'A',color:'blue',uris:['a','b'],viewColumn:1});
+  assert.equal(s.isSaved(g.id),false);
+  s.saveSnapshot(g.id);
+  assert.equal(s.isSaved(g.id),true);
+  s.update(g.id,{name:'B',color:'green'});
+  s.addMembers(g.id,['c']);
+  s.removeMembers(['a']);
+  s.replaceUri('b','renamed');
+  assert.deepEqual(s.savedGroups().map(x=>[x.name,x.color,x.uris]),[['B','green',['renamed','c']]]);
+  await s.flush();
+  const reloaded = new GroupStore(ws);
+  assert.equal(reloaded.isSaved(g.id),true);
+  reloaded.deleteSaved(g.id);
+  assert.equal(reloaded.isSaved(g.id),false);
+  assert.deepEqual(reloaded.get(g.id)?.members,['renamed','c']);
+  await reloaded.flush();
+  assert.equal(new GroupStore(ws).isSaved(g.id),false);
+});
+
+test('closing or fully ungrouping a saved group retains its last nonempty snapshot', () => {
+  const s = new GroupStore(mem());
+  const g = s.create({name:'A',color:'yellow',uris:['a','b'],viewColumn:1});
+  s.saveSnapshot(g.id);
+  s.addMembers(g.id,['c']);
+  s.removeMembers(['a','b','c']);
+  assert.equal(s.get(g.id),undefined);
+  assert.deepEqual(s.savedGroups()[0].uris,['a','b','c']);
+});

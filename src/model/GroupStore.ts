@@ -200,6 +200,10 @@ export class GroupStore {
     return this.saved;
   }
 
+  isSaved(id: string): boolean {
+    return this.saved.some(s => s.id === id);
+  }
+
   saveSnapshot(id: string): SavedGroup | undefined {
     const g = this.get(id);
     if (!g) return undefined;
@@ -234,7 +238,22 @@ export class GroupStore {
     if (g.lastActive && !g.members.includes(g.lastActive)) delete g.lastActive;
   }
 
+  /** Saved groups track live membership, name and color. Once the live group is
+   * removed, retain its last nonempty snapshot for later restoration. */
+  private syncSaved(): void {
+    for (const snap of this.saved) {
+      const g = this.get(snap.id);
+      if (!g || !g.members.length) continue;
+      if (snap.name === g.name && snap.color === g.color &&
+          snap.uris.length === g.members.length && snap.uris.every((uri,i) => uri === g.members[i])) continue;
+      snap.name = g.name;
+      snap.color = g.color;
+      snap.uris = [...g.members];
+    }
+  }
+
   private commit(notify = true): void {
+    if (notify) this.syncSaved();
     const groups = structuredClone(this.groups);
     const saved = structuredClone(this.saved);
     const focus = structuredClone(this.focus);

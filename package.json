@@ -147,7 +147,7 @@
         "command": "tabNest.saveGroup",
         "title": "Save Group",
         "category": "TabNest",
-        "icon": "$(save)"
+        "icon": "$(bookmark)"
       },
       {
         "command": "tabNest.restoreSaved",
@@ -215,6 +215,18 @@
         "title": "Select Tabs to Group…",
         "category": "TabNest",
         "icon": "$(checklist)"
+      },
+      {
+        "command": "tabNest.unsaveGroup",
+        "title": "Unsave Group",
+        "category": "TabNest",
+        "icon": "$(check)"
+      },
+      {
+        "command": "tabNest.toggleSavedGroup",
+        "title": "Save / Unsave Group",
+        "category": "TabNest",
+        "icon": "$(bookmark)"
       }
     ],
     "menus": {
@@ -245,7 +257,7 @@
           "when": "resource || activeWebviewPanelId == 'tabNest.header'"
         },
         {
-          "command": "tabNest.saveGroup",
+          "command": "tabNest.toggleSavedGroup",
           "group": "2_tabnestGroup@3",
           "when": "resource || activeWebviewPanelId == 'tabNest.header'"
         },
@@ -334,7 +346,7 @@
         },
         {
           "command": "tabNest.saveGroup",
-          "when": "view == tabNest.groups && viewItem =~ /^group/",
+          "when": "view == tabNest.groups && viewItem =~ /^group([.]collapsed)?$/",
           "group": "2_save@1"
         },
         {
@@ -371,6 +383,21 @@
           "command": "tabNest.deleteSaved",
           "when": "view == tabNest.saved && viewItem == saved",
           "group": "inline@2"
+        },
+        {
+          "command": "tabNest.unsaveGroup",
+          "when": "view == tabNest.groups && viewItem =~ /^group[.].*saved$/",
+          "group": "2_save@1"
+        },
+        {
+          "command": "tabNest.saveGroup",
+          "when": "view == tabNest.groups && viewItem =~ /^group([.]collapsed)?$/",
+          "group": "inline@4"
+        },
+        {
+          "command": "tabNest.unsaveGroup",
+          "when": "view == tabNest.groups && viewItem =~ /^group[.].*saved$/",
+          "group": "inline@4"
         }
       ],
       "commandPalette": [

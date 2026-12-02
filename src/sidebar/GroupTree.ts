@@ -78,8 +78,8 @@ export class GroupTree implements vscode.TreeDataProvider<Node>, vscode.TreeDrag
         item.id = nodeId(n);
         item.iconPath = new vscode.ThemeIcon(g.collapsed ? 'circle-large-outline' : 'circle-large-filled', new vscode.ThemeColor(`tabNest.${g.color}`));
         item.description = `${g.members.length} tab${g.members.length === 1 ? '' : 's'}${g.collapsed ? ' · collapsed' : ''}`;
-        item.contextValue = g.collapsed ? 'group.collapsed' : 'group';
-        item.tooltip = `${displayName(g)} — ${item.description}\nDrag tabs here to add them. Drag groups to reorder.`;
+        item.contextValue = `group${g.collapsed ? '.collapsed' : ''}${this.store.isSaved(g.id) ? '.saved' : ''}`;
+        item.tooltip = `${displayName(g)} - ${item.description}${this.store.isSaved(g.id) ? ' · saved' : ''}\nDrag tabs here to add them. Drag groups to reorder.`;
         return item;
       }
       case 'member':
@@ -129,7 +129,7 @@ export class GroupTree implements vscode.TreeDataProvider<Node>, vscode.TreeDrag
   }
 }
 
-/** Saved snapshots (global across workspaces). */
+/** Saved snapshots (workspace-local). */
 export class SavedTree implements vscode.TreeDataProvider<Node> {
   private readonly emitter = new vscode.EventEmitter<Node | undefined>();
   readonly onDidChangeTreeData = this.emitter.event;
@@ -162,7 +162,7 @@ export class SavedTree implements vscode.TreeDataProvider<Node> {
     item.iconPath = new vscode.ThemeIcon('circle-large-filled', new vscode.ThemeColor(`tabNest.${s.color}`));
     item.description = `${s.uris.length} tab${s.uris.length === 1 ? '' : 's'} · ${new Date(s.savedAt).toLocaleDateString()}`;
     item.contextValue = 'saved';
-    item.tooltip = `${displayName(s)} — saved ${new Date(s.savedAt).toLocaleString()}\nClick the folder icon to restore.`;
+    item.tooltip = `${displayName(s)} - saved ${new Date(s.savedAt).toLocaleString()}\nClick the folder icon to restore.`;
     return item;
   }
 

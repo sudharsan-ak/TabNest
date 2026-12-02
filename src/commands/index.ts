@@ -137,7 +137,7 @@ export function registerCommands(store: GroupStore, controller: Controller, save
     const actions: PickerAction[] = withActions
       ? [
           { id: 'toggle', label: g.collapsed ? '$(unfold) Expand group' : '$(fold) Collapse group' },
-          { id: 'save', label: '$(save) Save group' },
+          store.isSaved(g.id) ? { id: 'unsave', label: '$(check) Unsave Group' } : { id: 'save', label: '$(bookmark) Save Group' },
           { id: 'ungroup', label: '$(ungroup-by-ref-type) Ungroup' },
           { id: 'close', label: '$(close-all) Close group' },
         ]
@@ -147,6 +147,7 @@ export function registerCommands(store: GroupStore, controller: Controller, save
     if ('action' in res) {
       if (res.action === 'toggle') await controller.toggle(g.id);
       if (res.action === 'save') save(g);
+      if (res.action === 'unsave') unsave(g);
       if (res.action === 'ungroup') await controller.ungroup(g.id);
       if (res.action === 'close') await controller.closeGroup(g.id);
       return;
@@ -156,8 +157,17 @@ export function registerCommands(store: GroupStore, controller: Controller, save
   };
 
   const save = (g: Group) => {
+    if (!store.get(g.id) || store.isSaved(g.id)) return;
     store.saveSnapshot(g.id);
-    void vscode.window.showInformationMessage(`Saved "${displayName(g)}" (${g.members.length} tabs). Restore it from Saved Groups.`);
+  };
+
+  const unsave = (g: Group) => {
+    if (store.isSaved(g.id)) store.deleteSaved(g.id);
+  };
+
+  const toggleSaved = (g: Group) => {
+    if (store.isSaved(g.id)) unsave(g);
+    else save(g);
   };
 
   const withGroup = (fn: (g: Group) => unknown, selectOnlyGroup = false) => async (...args: unknown[]) => {
@@ -235,13 +245,15 @@ export function registerCommands(store: GroupStore, controller: Controller, save
     reg('tabNest.ungroup', withGroup((g) => controller.ungroup(g.id))),
     reg('tabNest.closeGroup', withGroup((g) => controller.closeGroup(g.id))),
     reg('tabNest.saveGroup', withGroup(save)),
+    reg('tabNest.unsaveGroup', withGroup(unsave)),
+    reg('tabNest.toggleSavedGroup', withGroup(toggleSaved)),
 
     // Keyboard tab cycling skips header tabs: they aren't editors, and landing on one must not toggle it.
     reg('tabNest.nextEditorSkipHeader', () => skipHeaders(controller, 'workbench.action.nextEditor')),
     reg('tabNest.previousEditorSkipHeader', () => skipHeaders(controller, 'workbench.action.previousEditor')),
 
-    reg('tabNest.switchGroup', () => switchGroup(store, controller, newGroup, edit, targetUris, showFiles, save, selectTabsToGroup)),
-    reg('tabNest.manageGroups', () => switchGroup(store, controller, newGroup, edit, targetUris, showFiles, save, selectTabsToGroup)),
+    reg('tabNest.switchGroup', () => switchGroup(store, controller, newGroup, edit, targetUris, showFiles, toggleSaved, selectTabsToGroup)),
+    reg('tabNest.manageGroups', () => switchGroup(store, controller, newGroup, edit, targetUris, showFiles, toggleSaved, selectTabsToGroup)),
     reg('tabNest.toggleDisplayMode', async () => {
       const settings = vscode.workspace.getConfiguration('tabNest');
       const current = settings.get<string>('displayMode','compact');
@@ -312,7 +324,7 @@ async function switchGroup(
   edit: (g: Group) => Promise<void>,
   targetUris: () => string[],
   showFiles: (g: Group) => Promise<void>,
-  save: (g: Group) => void,
+  toggleSaved: (g: Group) => void,
   selectTabsToGroup: () => Promise<void>,
 ): Promise<void> {
   type Item = vscode.QuickPickItem & { group?: Group; isNew?: boolean; isBulk?: boolean };
@@ -321,7 +333,8 @@ async function switchGroup(
     edit: { iconPath: new vscode.ThemeIcon('edit'), tooltip: 'Edit name & color; more actions' },
     fold: { iconPath: new vscode.ThemeIcon('fold'), tooltip: 'Collapse group' },
     unfold: { iconPath: new vscode.ThemeIcon('unfold'), tooltip: 'Expand group' },
-    save: { iconPath: new vscode.ThemeIcon('save'), tooltip: 'Save group' },
+    save: { iconPath: new vscode.ThemeIcon('bookmark'), tooltip: 'Save Group' },
+    unsave: { iconPath: new vscode.ThemeIcon('check'), tooltip: 'Unsave Group' },
     ungroup: { iconPath: new vscode.ThemeIcon('ungroup-by-ref-type'), tooltip: 'Ungroup' },
     close: { iconPath: new vscode.ThemeIcon('close-all'), tooltip: 'Close group' },
   };
@@ -331,7 +344,7 @@ async function switchGroup(
       label: `${COLOR_EMOJI[g.color]}  ${displayName(g)}`,
       description: describe(g) + (g.id === active?.id ? ' · current' : ''),
       group: g,
-      buttons: [btn.files, g.collapsed ? btn.unfold : btn.fold, btn.edit, btn.save, btn.ungroup, btn.close],
+      buttons: [btn.files, g.collapsed ? btn.unfold : btn.fold, btn.edit, store.isSaved(g.id) ? btn.unsave : btn.save, btn.ungroup, btn.close],
     })),
     { label: '', kind: vscode.QuickPickItemKind.Separator },
     { label: '$(add)  Add current tab to a new group', isNew: true },
@@ -355,7 +368,8 @@ async function switchGroup(
     qp.busy = true;
     try {
       if (e.button === btn.fold || e.button === btn.unfold) await controller.toggle(g.id);
-      if (e.button === btn.save) save(g);
+      if (e.button === btn.save && !store.isSaved(g.id)) toggleSaved(g);
+      if (e.button === btn.unsave && store.isSaved(g.id)) toggleSaved(g);
       if (e.button === btn.ungroup) await controller.ungroup(g.id);
       if (e.button === btn.close) await controller.closeGroup(g.id);
       if (!hidden) qp.items = build();

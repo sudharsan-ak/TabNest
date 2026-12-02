@@ -57,3 +57,10 @@
 - Support multiple URI and sidebar selections in current tab order, with a native checkbox picker when VS Code exposes only the clicked tab.
 - Add a bulk grouping entry to the manager and Command Palette.
 - Give compact status bar groups a common priority to keep them adjacent and recreate their order only when needed.
+
+### Saved group toggle (PR 1, commit 10)
+
+- Show a bookmark for unsaved groups and a check for saved groups, with Save Group / Unsave Group actions in the manager, edit picker and sidebar.
+- Keep saved group names, colors and membership synchronized while active, retaining the last nonempty snapshot when the active group is removed.
+- Unsaving removes only the bookmark, not the active group or its files.
+- Use a combined toggle in the static editor context menu.

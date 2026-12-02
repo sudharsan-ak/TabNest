@@ -65,3 +65,5 @@ TabNest incorporates MIT-licensed code and tests from [TabFold](https://github.c
 ### Bulk grouping
 
 Use Ctrl+Click or Shift+Click to select file tabs, then right-click and choose **Add Tabs to New Group** or **Add Tabs to Group…**. If VS Code only supplies the clicked tab, TabNest opens a checkbox picker for you to confirm the other files. You can also use **Select tabs to group…** in the group manager or Command Palette without selecting tabs first. Selected files are processed in their current tab order.
+
+Saved groups are bookmarks. The manager and live sidebar group switch between Save Group and Unsave Group. Saved membership, names and colors follow changes to the live group; closing or ungrouping it retains its last nonempty saved snapshot. Unsaving removes only that snapshot. The editor tab context menu uses a combined Save / Unsave Group action.
