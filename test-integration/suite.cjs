@@ -29,7 +29,7 @@ async function suite() {
   const ext = vscode.extensions.getExtension('sudharsan-ak.tabnest');
   const { store, controller } = await ext.activate();
   await controller.ready;
-  await sleep(2500); // past the header-click startup guard
+  await sleep(800); // allow restored editor events to settle
 
   for (const n of ['a', 'b', 'c', 'd']) await vscode.window.showTextDocument(file(n), { preview: false });
 
@@ -38,6 +38,7 @@ async function suite() {
     g = controller.createGroup([file('a').toString(), file('d').toString()], { name: 'API', color: 'blue' });
     await sleep(1500);
     assert.deepEqual(labels(), ['▾ API', 'a.txt', 'd.txt', 'b.txt', 'c.txt']);
+    assert.equal(vscode.window.tabGroups.activeTabGroup.activeTab.label, 'd.txt', 'creating a group retains the active file');
   });
 
   await step('dirty group cannot collapse or close by default', async () => {
@@ -60,12 +61,14 @@ async function suite() {
     await sleep(800);
     assert.deepEqual(labels(), ['▸ API (2)', 'b.txt', 'c.txt']);
     assert.equal(store.get(g.id).collapsed, true);
+    assert.ok(['b.txt','c.txt'].includes(vscode.window.tabGroups.activeTabGroup.activeTab.label), 'collapse must focus a real file');
   });
 
   await step('expand reopens members in order', async () => {
     await controller.expand(g.id);
     await sleep(1000);
     assert.deepEqual(labels(), ['▾ API', 'a.txt', 'd.txt', 'b.txt', 'c.txt']);
+    assert.equal(vscode.window.tabGroups.activeTabGroup.activeTab.label, 'a.txt', 'expand focuses the first member');
   });
 
   await step('clicking the header tab toggles the group', async () => {
@@ -73,9 +76,11 @@ async function suite() {
     await sleep(1500);
     assert.equal(store.get(g.id).collapsed, true);
     assert.deepEqual(labels(), ['▸ API (2)', 'b.txt', 'c.txt']);
+    assert.ok(['b.txt','c.txt'].includes(vscode.window.tabGroups.activeTabGroup.activeTab.label));
     await vscode.commands.executeCommand('workbench.action.openEditorAtIndex', 0);
     await sleep(1500);
     assert.equal(store.get(g.id).collapsed, false);
+    assert.equal(vscode.window.tabGroups.activeTabGroup.activeTab.label, 'a.txt');
   });
 
   await step('header activated right after a tab closes is not a click; focus leaves the header', async () => {

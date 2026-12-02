@@ -19,8 +19,6 @@ export class HeaderTabs implements vscode.Disposable {
   private readonly store: GroupStore;
   private readonly onActivate: (groupId: string) => void;
   private readonly isBusy: () => boolean;
-  /** Ignore activations while VS Code restores the window. */
-  private readonly readyAt = Date.now() + 2000;
 
   constructor(ext: vscode.ExtensionContext, store: GroupStore, onActivate: (groupId: string) => void, isBusy: () => boolean) {
     this.ext = ext;
@@ -85,7 +83,7 @@ export class HeaderTabs implements vscode.Disposable {
           HEADER_VIEW_TYPE,
           title,
           { viewColumn: g.viewColumn, preserveFocus: true },
-          { enableScripts: false, enableFindWidget: false, enableCommandUris: false },
+          { enableScripts: false, enableFindWidget: false, enableCommandUris: ['tabNest.toggleHeader'] },
         );
         this.attach(g.id, panel);
         created = true;
@@ -140,7 +138,7 @@ export class HeaderTabs implements vscode.Disposable {
       panel.dispose();
       return;
     }
-    panel.webview.options = { enableScripts: false, enableCommandUris: false };
+    panel.webview.options = { enableScripts: false, enableCommandUris: ['tabNest.toggleHeader'] };
     this.attach(match.id, panel);
     this.render(panel, match);
   }
@@ -148,7 +146,7 @@ export class HeaderTabs implements vscode.Disposable {
   private attach(groupId: string, panel: vscode.WebviewPanel): void {
     this.panels.set(groupId, panel);
     panel.onDidChangeViewState((e) => {
-      if (e.webviewPanel.active && !this.isBusy() && Date.now() > this.readyAt) this.onActivate(groupId);
+      if (e.webviewPanel.active && !this.isBusy()) this.onActivate(groupId);
     });
     panel.onDidDispose(() => {
       if (this.panels.get(groupId) === panel) this.panels.delete(groupId);
@@ -171,23 +169,16 @@ export class HeaderTabs implements vscode.Disposable {
 
 function headerHtml(g: Group): string {
   const name = escapeHtml(displayName(g));
-  const count = g.members.length;
+  const action = g.collapsed ? 'Expand' : 'Collapse';
+  const uri = 'command:tabNest.toggleHeader?' + encodeURIComponent(JSON.stringify([g.id]));
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';">
 <style>
-  body { font-family: var(--vscode-font-family); color: var(--vscode-foreground); display: grid; place-items: center; height: 100vh; margin: 0; }
-  .chip { display: inline-flex; align-items: center; gap: .5em; padding: .35em .9em; border-radius: 999px; font-weight: 600;
-          background: var(--vscode-tabNest-${g.color}); color: var(--vscode-editor-background); }
-  p { opacity: .75; text-align: center; line-height: 1.6; }
-  kbd { font-family: var(--vscode-editor-font-family); border: 1px solid var(--vscode-widget-border, currentColor); border-radius: 3px; padding: 0 .3em; }
+  body { font-family: var(--vscode-font-family); color: var(--vscode-descriptionForeground); display: grid; place-items: center; height: 100vh; margin: 0; }
+  a { color: var(--vscode-textLink-foreground); font-size: 12px; }
 </style></head>
-<body><div>
-  <p><span class="chip">${name}</span></p>
-  <p>${count} tab${count === 1 ? '' : 's'} · ${g.collapsed ? 'collapsed' : 'expanded'}<br>
-  Click this header tab to ${g.collapsed ? 'expand' : 'collapse'} the group.<br>
-  <kbd>Cmd/Ctrl+K</kbd> <kbd>Shift+G</kbd> switches groups.</p>
-</div></body></html>`;
+<body><a href="${uri}">${action} ${name}</a></body></html>`;
 }
 
 function escapeHtml(s: string): string {

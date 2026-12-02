@@ -197,27 +197,27 @@
         {
           "command": "tabNest.editGroup",
           "group": "2_tabnestGroup@1",
-          "when": "resource"
+          "when": "resource || activeWebviewPanelId == 'tabNest.header'"
         },
         {
           "command": "tabNest.toggleCollapse",
           "group": "2_tabnestGroup@2",
-          "when": "resource"
+          "when": "resource || activeWebviewPanelId == 'tabNest.header'"
         },
         {
           "command": "tabNest.saveGroup",
           "group": "2_tabnestGroup@3",
-          "when": "resource"
+          "when": "resource || activeWebviewPanelId == 'tabNest.header'"
         },
         {
           "command": "tabNest.ungroup",
           "group": "2_tabnestGroup@4",
-          "when": "resource"
+          "when": "resource || activeWebviewPanelId == 'tabNest.header'"
         },
         {
           "command": "tabNest.closeGroup",
           "group": "2_tabnestGroup@5",
-          "when": "resource"
+          "when": "resource || activeWebviewPanelId == 'tabNest.header'"
         }
       ],
       "view/title": [
@@ -334,6 +334,18 @@
         {
           "command": "tabNest.previousEditorSkipHeader",
           "when": "false"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "tabNest.toggleCollapse",
+          "when": "activeWebviewPanelId == 'tabNest.header'",
+          "group": "navigation"
+        },
+        {
+          "command": "tabNest.editGroup",
+          "when": "activeWebviewPanelId == 'tabNest.header'",
+          "group": "navigation"
         }
       ]
     },

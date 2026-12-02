@@ -17,7 +17,7 @@ Disable TabFold before using TabNest, since both extensions manage tab order and
 ## Usage
 
 - Right-click an editor tab → **Add Tab to New Group** or **Add Tab to Group…**.
-- Click a group header to collapse or expand its files. Use **TabNest: Collapse / Expand Group** if a header is already active.
+- Click a group header to collapse or expand its files. Expansion selects the first member; collapse returns to a real editor. If only headers are left, their minimal fallback contains an explicit toggle link.
 - Right-click a grouped file or use the optional TabNest sidebar to edit its group, save it, ungroup, or close it.
 - Drag tabs into or out of a group's block. Group names, colors and membership are stored locally per workspace.
 - Expanded groups reopen expanded; collapsed groups remain collapsed. A restored dirty editor takes priority over a collapsed flag.
@@ -51,7 +51,7 @@ The integration suite needs a VS Code desktop environment; optionally set VSCODE
 
 ## Limitations
 
-VS Code does not expose native group chips or per-tab visibility. TabNest uses lightweight webview headers, editor decorations and close/reopen operations. Tab activation is inferred; a header already active may need the sidebar or command palette to toggle again. Colors can compete with Git decorations. Pinned tabs follow VS Code layout rules. Split support is URI-based (one group per resource); exact placement, scroll/cursor state, duplicate editors and non-file editors are not guaranteed. Missing files are skipped on session restoration. Desktop validation is required.
+VS Code does not expose native group chips or per-tab visibility. TabNest uses lightweight webview headers, editor decorations and close/reopen operations. Tab activation is inferred from tab and webview events; genuine mouse clicks cannot be distinguished perfectly from automatic activations. A header already active uses its fallback link, sidebar, or command palette. Colors can compete with Git decorations. Pinned tabs follow VS Code layout rules. Split support is URI-based (one group per resource); exact placement, scroll/cursor state, duplicate editors and non-file editors are not guaranteed. Missing files are skipped on session restoration. Desktop validation is required.
 
 ## Attribution
 

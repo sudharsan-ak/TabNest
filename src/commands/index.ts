@@ -19,7 +19,17 @@ export function registerCommands(store: GroupStore, controller: Controller, save
   };
 
   /** Group a command applies to: tree node, else the active tab's group, else ask. */
-  const targetGroup = async (arg?: unknown): Promise<Group | undefined> => {
+  const targetGroup = async (arg?: unknown, context?: unknown): Promise<Group | undefined> => {
+    const editor = [arg, context].find((x): x is {groupId?: number; editorIndex: number} => !!x && typeof x === 'object' && 'editorIndex' in x && typeof x.editorIndex === 'number');
+    if (editor) {
+      // VS Code's opaque groupId is not a view column; use a URI or the active pane only when no ambiguous split exists.
+      if (arg instanceof vscode.Uri) return store.groupOf(arg.toString());
+      if (vscode.window.tabGroups.all.length === 1) {
+        const tab = vscode.window.tabGroups.activeTabGroup.tabs[editor.editorIndex];
+        if (tab) { const id = controller.headers.groupIdForTab(tab); if (id) return store.get(id); const uri = tabUri(tab); if (uri) return store.groupOf(uri.toString()); }
+      }
+      return pickGroup(store, 'Choose the tab group');
+    }
     if (isNode(arg) && (arg.kind === 'group' || arg.kind === 'member')) return store.get(arg.groupId);
     if (arg instanceof vscode.Uri) return store.groupOf(arg.toString());
     return controller.activeGroup() ?? pickGroup(store, 'Which group?');
@@ -62,8 +72,8 @@ export function registerCommands(store: GroupStore, controller: Controller, save
     void vscode.window.showInformationMessage(`Saved "${displayName(g)}" (${g.members.length} tabs). Restore it from Saved Groups.`);
   };
 
-  const withGroup = (fn: (g: Group) => unknown) => async (arg?: unknown) => {
-    const g = await targetGroup(arg);
+  const withGroup = (fn: (g: Group) => unknown) => async (arg?: unknown, context?: unknown) => {
+    const g = await targetGroup(arg, context);
     if (g) await fn(g);
   };
 
@@ -90,6 +100,7 @@ export function registerCommands(store: GroupStore, controller: Controller, save
 
     reg('tabNest.editGroup', withGroup((g) => edit(g))),
     reg('tabNest.toggleCollapse', withGroup((g) => controller.toggle(g.id))),
+    reg('tabNest.toggleHeader', async (id: unknown) => { if (typeof id === 'string' && store.get(id)) await controller.toggle(id); }),
     reg('tabNest.collapseOthers', withGroup(async (g) => {
       await controller.expand(g.id, false);
       await controller.collapseAll(g.id);
