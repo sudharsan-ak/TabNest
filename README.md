@@ -2,6 +2,8 @@
 
 Chrome-inspired tab groups for Visual Studio Code. Organize open files into named, colored groups without modifying VS Code.
 
+<img width="522" height="139" alt="image" src="https://github.com/user-attachments/assets/530ce01d-6568-4d0a-8412-5653bed73b14" />
+
 ## Features
 
 - Collapse and expand groups with one click.
@@ -10,6 +12,8 @@ Chrome-inspired tab groups for Visual Studio Code. Organize open files into name
 - Save and restore collections of files.
 - Automatically restore groups and their state across workspace restarts.
 - Protect unsaved changes when collapsing or closing groups.
+
+<img width="293" height="561" alt="image" src="https://github.com/user-attachments/assets/0c473562-d409-4c35-91da-0d51a1552c38" />
 
 ## Display modes
 
