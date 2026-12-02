@@ -4,7 +4,7 @@ Chrome-inspired tab groups for Visual Studio Code. Organize open files into name
 
 ## Install
 
-Download the VSIX from the CI build artifact, or build locally (Node 24):
+Build locally (Node 24):
 
 ```sh
 npm ci
@@ -17,10 +17,11 @@ Disable TabFold before using TabNest, since both extensions manage tab order and
 ## Usage
 
 - Right-click an editor tab → **Add Tab to New Group** or **Add Tab to Group…**.
+- Right-click the group header → **Tabs in Group…** to list and open individual files without expanding the entire group. The collapsed count shows only hidden members. Clicking the header opens the remaining files and keeps an already visible active member selected.
 - Click a group header to collapse or expand its files. Expansion selects the first member; collapse returns to a real editor. If only headers are left, their minimal fallback contains an explicit toggle link.
 - Right-click a grouped file or use the optional TabNest sidebar to edit its group, save it, ungroup, or close it.
 - Drag tabs into or out of a group's block. Group names, colors and membership are stored locally per workspace.
-- Expanded groups reopen expanded; collapsed groups remain collapsed. A restored dirty editor takes priority over a collapsed flag.
+- Expanded groups reopen expanded; collapsed groups remain collapsed; partially expanded groups restore only their individually opened members. A restored dirty editor takes priority over a collapsed flag.
 
 ## Settings
 

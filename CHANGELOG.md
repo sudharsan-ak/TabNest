@@ -15,3 +15,11 @@
 - Restore real editor focus after grouping or collapse, and focus the first member after expansion.
 - Verify editor activation before moving tabs and replace the full header information page with a minimal fallback action.
 - Add header-aware group commands and focus regression assertions.
+
+### Partial groups and startup recovery (PR 1, commit 3)
+
+- Add Tabs in Group searchable file picker on the editor tab context menu.
+- Persist individually visible members, report hidden counts, and expand only the remaining files in group order.
+- Remember the last real editor and suppress inferred header toggles during startup recovery.
+- Keep GitHub Actions available for manual dispatch only; local build and validation remain the default.
+- Native header title color and continuous underline remain unavailable through the public API; retain existing indicators.

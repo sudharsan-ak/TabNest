@@ -20,6 +20,8 @@ export interface Group {
   color: GroupColor;
   collapsed: boolean;
   members: string[];
+  /** When collapsed, these members are intentionally visible. Missing means fully collapsed (v1 migration). */
+  visibleMembers?: string[];
   /** VS Code editor group (split) column the group lives in. */
   viewColumn: number;
   lastActive?: string;
@@ -41,3 +43,13 @@ export function displayName(g: { name: string }): string {
 export function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
+
+// A partially expanded group stays in collapsed mode until its header is clicked.
+export function visibleMembers(g: Group): string[] {
+  return g.collapsed ? g.members.filter((uri) => g.visibleMembers?.includes(uri)) : [...g.members];
+}
+export function hiddenMembers(g: Group): string[] {
+  const visible = new Set(visibleMembers(g));
+  return g.members.filter((uri) => !visible.has(uri));
+}
+export interface SessionFocus { uri: string; viewColumn: number }

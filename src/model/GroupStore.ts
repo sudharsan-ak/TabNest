@@ -1,4 +1,4 @@
-import { GROUP_COLORS, type Group, type GroupColor, type SavedGroup } from './types.ts';
+import { GROUP_COLORS, type Group, type GroupColor, type SavedGroup, type SessionFocus } from './types.ts';
 
 /** Subset of vscode.Memento, so the store can be unit-tested without VS Code. */
 export interface StateStorage {
@@ -14,10 +14,12 @@ export interface GroupSnapshot {
 
 const GROUPS_KEY = 'tabNest.groups.v1';
 const SAVED_KEY = 'tabNest.saved.v1';
+const FOCUS_KEY = 'tabNest.focus.v1';
 
 export class GroupStore {
   private groups: Group[] = [];
   private saved: SavedGroup[] = [];
+  private focus: SessionFocus | undefined;
   private readonly listeners = new Set<() => void>();
   private readonly workspace: StateStorage;
   private pending: Promise<void> = Promise.resolve();
@@ -26,6 +28,8 @@ export class GroupStore {
     this.workspace = workspace;
     this.groups = structuredClone(workspace.get<Group[]>(GROUPS_KEY) ?? []);
     this.saved = structuredClone(workspace.get<SavedGroup[]>(SAVED_KEY) ?? []);
+    this.focus = structuredClone(workspace.get<SessionFocus>(FOCUS_KEY));
+    for (const g of this.groups) this.normalize(g);
   }
 
   onChange(listener: () => void): { dispose(): void } {
@@ -65,10 +69,11 @@ export class GroupStore {
     return group;
   }
 
-  update(id: string, patch: Partial<Pick<Group, 'name' | 'color' | 'collapsed' | 'viewColumn' | 'members' | 'lastActive' | 'pinnedMembers'>>): void {
+  update(id: string, patch: Partial<Pick<Group, 'name' | 'color' | 'collapsed' | 'viewColumn' | 'members' | 'lastActive' | 'pinnedMembers' | 'visibleMembers'>>): void {
     const g = this.get(id);
     if (!g) return;
     Object.assign(g, patch);
+    this.normalize(g);
     this.commit();
   }
 
@@ -78,6 +83,25 @@ export class GroupStore {
     if (!g || !g.members.includes(uri) || g.lastActive === uri) return;
     g.lastActive = uri;
     this.commit(false);
+  }
+
+  sessionFocus(): SessionFocus | undefined { return this.focus && {...this.focus}; }
+
+  rememberFocus(uri: string, viewColumn: number): void {
+    if (this.focus?.uri === uri && this.focus.viewColumn === viewColumn) return;
+    this.focus = {uri, viewColumn};
+    this.commit(false);
+  }
+
+  /** Update partial visibility without changing membership or the collapsed mode. */
+  setVisibleMembers(id: string, uris: readonly string[]): void {
+    const g = this.get(id);
+    if (!g?.collapsed) return;
+    const next = g.members.filter((u) => uris.includes(u));
+    const previous = g.visibleMembers ?? [];
+    if (next.length === previous.length && next.every((u,i) => u === previous[i])) return;
+    g.visibleMembers = next;
+    this.commit();
   }
 
   flush(): Promise<void> { return this.pending; }
@@ -91,6 +115,7 @@ export class GroupStore {
     const rest = g.members.filter((m) => !incoming.includes(m));
     const at = index === undefined ? rest.length : Math.max(0, Math.min(index, rest.length));
     g.members = [...rest.slice(0, at), ...incoming, ...rest.slice(at)];
+    this.normalize(g);
     this.commit();
   }
 
@@ -108,12 +133,15 @@ export class GroupStore {
         g.members[i] = newUri;
         if (g.lastActive === oldUri) g.lastActive = newUri;
         if (g.pinnedMembers) g.pinnedMembers = g.pinnedMembers.map((u) => u === oldUri ? newUri : u);
+        if (g.visibleMembers) g.visibleMembers = g.visibleMembers.map((u) => u === oldUri ? newUri : u);
+        this.normalize(g);
         changed = true;
       }
     }
     for (const s of this.saved) {
       if (s.uris.includes(oldUri)) { s.uris = dedupe(s.uris.map((u) => u === oldUri ? newUri : u)); changed = true; }
     }
+    if (this.focus?.uri === oldUri) { this.focus = {...this.focus, uri:newUri}; changed = true; }
     if (changed) this.commit();
   }
 
@@ -144,7 +172,7 @@ export class GroupStore {
     for (const { group, index } of [...snapshots].sort((a, b) => a.index - b.index)) {
       if (this.get(group.id) || !group.members.length) continue;
       const g = structuredClone(group);
-      g.members = dedupe(g.members);
+      this.normalize(g);
       this.detach(g.members);
       this.groups.splice(Math.min(index, this.groups.length), 0, g);
       restored.push(g);
@@ -191,17 +219,28 @@ export class GroupStore {
     for (const g of this.groups) {
       if (g.id === exceptId) continue;
       g.members = g.members.filter((m) => !set.has(m));
+      this.normalize(g);
     }
     this.groups = this.groups.filter((g) => g.members.length > 0 || g.id === exceptId);
+  }
+
+  private normalize(g: Group): void {
+    g.members = dedupe(g.members);
+    if (g.collapsed) g.visibleMembers = g.members.filter((u) => g.visibleMembers?.includes(u));
+    else delete g.visibleMembers;
+    if (g.pinnedMembers) g.pinnedMembers = g.members.filter((u) => g.pinnedMembers?.includes(u));
+    if (g.lastActive && !g.members.includes(g.lastActive)) delete g.lastActive;
   }
 
   private commit(notify = true): void {
     const groups = structuredClone(this.groups);
     const saved = structuredClone(this.saved);
+    const focus = structuredClone(this.focus);
     // Serialize immutable snapshots so rapid changes cannot persist out of order.
     this.pending = this.pending.catch(() => undefined).then(async () => {
       await this.workspace.update(GROUPS_KEY, groups);
       await this.workspace.update(SAVED_KEY, saved);
+      await this.workspace.update(FOCUS_KEY, focus);
     });
     void this.pending.catch((error: unknown) => console.error('TabNest storage write failed', error));
     if (notify) for (const l of this.listeners) l();

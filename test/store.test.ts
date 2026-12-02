@@ -97,3 +97,27 @@ test('workspace restoration keeps expanded and collapsed groups and active membe
   assert.equal(new GroupStore(mem()).savedGroups().length,0);
   assert.equal(restored.savedGroups().length,1);
 });
+
+test('partial visibility survives reload and keeps membership on close', async () => {
+  const ws = mem();
+  const s = new GroupStore(ws);
+  const g = s.create({name:'Partial',color:'yellow',uris:['a','b','c'],viewColumn:1});
+  s.update(g.id,{collapsed:true});
+  s.setVisibleMembers(g.id,['b','b','not-a-member']);
+  s.rememberFocus('b',1);
+  await s.flush();
+  const restored = new GroupStore(ws);
+  assert.deepEqual(restored.get(g.id)?.visibleMembers,['b']);
+  assert.equal(restored.get(g.id)?.collapsed,true);
+  assert.deepEqual(restored.sessionFocus(),{uri:'b',viewColumn:1});
+  restored.setVisibleMembers(g.id,[]);
+  assert.deepEqual(restored.get(g.id)?.members,['a','b','c']);
+  restored.setVisibleMembers(g.id,['b']);
+  restored.replaceUri('b','renamed');
+  assert.deepEqual(restored.get(g.id)?.visibleMembers,['renamed']);
+  assert.equal(restored.sessionFocus()?.uri,'renamed');
+  restored.removeMembers(['renamed']);
+  assert.deepEqual(restored.get(g.id)?.visibleMembers,[]);
+  restored.update(g.id,{collapsed:false});
+  assert.equal(restored.get(g.id)?.visibleMembers,undefined);
+});

@@ -29,7 +29,7 @@ async function suite() {
   const ext = vscode.extensions.getExtension('sudharsan-ak.tabnest');
   const { store, controller } = await ext.activate();
   await controller.ready;
-  await sleep(800); // allow restored editor events to settle
+  await sleep(1400); // allow restored editor events and startup guard to settle
 
   for (const n of ['a', 'b', 'c', 'd']) await vscode.window.showTextDocument(file(n), { preview: false });
 
@@ -62,6 +62,29 @@ async function suite() {
     assert.deepEqual(labels(), ['▸ API (2)', 'b.txt', 'c.txt']);
     assert.equal(store.get(g.id).collapsed, true);
     assert.ok(['b.txt','c.txt'].includes(vscode.window.tabGroups.activeTabGroup.activeTab.label), 'collapse must focus a real file');
+  });
+
+  await step('partial opening keeps hidden membership and expands without duplication', async () => {
+    await controller.openMember(g.id, file('d').toString());
+    await sleep(800);
+    assert.equal(store.get(g.id).collapsed,true);
+    assert.deepEqual(store.get(g.id).visibleMembers,[file('d').toString()]);
+    assert.ok(labels().includes('▸ API (1)'));
+    assert.ok(!labels().includes('a.txt'));
+    assert.equal(labels().filter(x=>x==='d.txt').length,1);
+    const tab = vscode.window.tabGroups.activeTabGroup.tabs.find(t=>t.label==='d.txt');
+    await vscode.window.tabGroups.close(tab);
+    await sleep(500);
+    assert.deepEqual(store.get(g.id).members,[file('a').toString(),file('d').toString()]);
+    assert.deepEqual(store.get(g.id).visibleMembers,[]);
+    await controller.openMember(g.id,file('d').toString());
+    await sleep(600);
+    await controller.expand(g.id);
+    await sleep(1000);
+    assert.deepEqual(labels(),['▾ API','a.txt','d.txt','b.txt','c.txt']);
+    assert.equal(vscode.window.tabGroups.activeTabGroup.activeTab.label,'d.txt');
+    await controller.collapse(g.id);
+    await sleep(800);
   });
 
   await step('expand reopens members in order', async () => {

@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import type { GroupStore } from '../model/GroupStore.ts';
-import { displayName, type Group } from '../model/types.ts';
+import { displayName, hiddenMembers, type Group } from '../model/types.ts';
 import { config } from '../config.ts';
 import { HEADER_VIEW_TYPE, isHeaderTab, openUris } from '../tabs/tabs.ts';
 
@@ -19,12 +19,14 @@ export class HeaderTabs implements vscode.Disposable {
   private readonly store: GroupStore;
   private readonly onActivate: (groupId: string) => void;
   private readonly isBusy: () => boolean;
+  private readonly onRestore: () => void;
 
-  constructor(ext: vscode.ExtensionContext, store: GroupStore, onActivate: (groupId: string) => void, isBusy: () => boolean) {
+  constructor(ext: vscode.ExtensionContext, store: GroupStore, onActivate: (groupId: string) => void, isBusy: () => boolean, onRestore: () => void) {
     this.ext = ext;
     this.store = store;
     this.onActivate = onActivate;
     this.isBusy = isBusy;
+    this.onRestore = onRestore;
     this.disposables.push(
       vscode.window.registerWebviewPanelSerializer(HEADER_VIEW_TYPE, {
         deserializeWebviewPanel: async (panel) => this.adopt(panel),
@@ -120,7 +122,7 @@ export class HeaderTabs implements vscode.Disposable {
     const out = new Map<string, string>();
     const seen = new Set<string>();
     for (const g of groups) {
-      const base = `${g.collapsed ? '▸' : '▾'} ${displayName(g)}${g.collapsed ? ` (${g.members.length})` : ''}`;
+      const base = `${g.collapsed ? '▸' : '▾'} ${displayName(g)}${g.collapsed ? ` (${hiddenMembers(g).length})` : ''}`;
       let title = base;
       for (let i = 2; seen.has(title); i++) title = `${base} #${i}`;
       seen.add(title);
@@ -141,6 +143,7 @@ export class HeaderTabs implements vscode.Disposable {
     panel.webview.options = { enableScripts: false, enableCommandUris: ['tabNest.toggleHeader'] };
     this.attach(match.id, panel);
     this.render(panel, match);
+    this.onRestore();
   }
 
   private attach(groupId: string, panel: vscode.WebviewPanel): void {

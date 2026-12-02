@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import type { GroupSnapshot, GroupStore } from './model/GroupStore.ts';
-import { displayName, type Group, type GroupColor, type SavedGroup } from './model/types.ts';
+import { displayName, visibleMembers, hiddenMembers, type Group, type GroupColor, type SavedGroup } from './model/types.ts';
 import { computeTargetOrder, planMoves, reconcilePositions, type OrderItem } from './model/ordering.ts';
 import { HEADER_SETTLE_MS, isHeaderClick, neighborIndex } from './model/headerClick.ts';
 import { planSplits, type OutsidePolicy } from './model/splits.ts';
@@ -40,6 +40,8 @@ export class Controller implements vscode.Disposable {
   private readonly lastRealTab = new Map<number, TabId>();
   private ticking = false;
   private disposed = false;
+  private restoring = true;
+  private startupGuardUntil = 0;
   private headerTimer: ReturnType<typeof setTimeout> | undefined;
   private lastHeaderActivation: string | undefined;
   readonly ready: Promise<void>;
@@ -54,7 +56,7 @@ export class Controller implements vscode.Disposable {
 
   constructor(ext: vscode.ExtensionContext, store: GroupStore) {
     this.store = store;
-    this.headers = new HeaderTabs(ext, store, (id) => this.onHeaderActivated(id), () => this.busy > 0);
+    this.headers = new HeaderTabs(ext, store, (id) => this.onHeaderActivated(id), () => this.busy > 0 || this.restoring, () => this.schedule());
     this.disposables.push(
       this.headers,
       vscode.window.tabGroups.onDidChangeTabs((e) => this.onTabsChanged(e)),
@@ -74,7 +76,12 @@ export class Controller implements vscode.Disposable {
     this.updateNavigationContext();
     this.ready = this.restoreSession().catch((error: unknown) => {
       void vscode.window.showWarningMessage(`TabNest could not fully restore the session: ${String(error)}`);
-    }).finally(() => this.schedule());
+    }).finally(() => {
+      this.restoring = false;
+      this.startupGuardUntil = Date.now() + 1200;
+      this.rememberActive();
+      this.schedule();
+    });
     this.disposables.push(vscode.window.onDidChangeActiveTextEditor(() => { if (!this.busy) this.observeActiveTab(); }));
   }
 
@@ -127,12 +134,49 @@ export class Controller implements vscode.Disposable {
   /** Ungroups tabs; tabs that were hidden in a collapsed group are reopened. */
   async removeFromGroup(uris: string[]): Promise<void> {
     const hidden = this.hiddenUris();
-    this.store.removeMembers(uris);
-    await this.openAll(uris.filter((u) => hidden.has(u)), undefined, true);
+    await this.withBusy(async () => {
+      this.store.removeMembers(uris);
+      await this.openAll(uris.filter((u) => hidden.has(u)), undefined, true);
+    });
   }
 
   private memberTabs(g: Group): vscode.Tab[] {
     return tabsFor(g.members).filter((t) => t.group.viewColumn === g.viewColumn);
+  }
+
+  /** Actual visible URIs, scoped to this group's own editor pane. */
+  private openMemberUris(g: Group): string[] {
+    return this.memberTabs(g).map((t) => tabUri(t)!.toString());
+  }
+
+  isMemberVisible(groupId: string, uri: string): boolean {
+    const g = this.store.get(groupId);
+    return !!g && this.openMemberUris(g).includes(uri);
+  }
+
+  /** A context-menu selection opens exactly one member, without triggering auto-expand. */
+  async openMember(groupId: string, uri: string): Promise<void> {
+    await this.ready;
+    while (this.busy || this.ticking) { if (this.disposed) return; await delay(25); }
+    if (this.disposed) return;
+    const g = this.store.get(groupId);
+    if (!g || !g.members.includes(uri)) return;
+    this.headers.unsuppress(groupId);
+    await this.withBusy(async () => {
+      // Activate an existing tab in-place. Only open a resource if it is not in the target pane.
+      if (this.openMemberUris(g).includes(uri)) {
+        if (await this.focusSplit(g.viewColumn)) await this.activate({uri,label:''});
+      } else {
+        await this.openAll([uri], g.viewColumn, false);
+      }
+      if (!this.openMemberUris(g).includes(uri)) return;
+      if (g.collapsed) this.store.setVisibleMembers(g.id, this.openMemberUris(g));
+      this.store.rememberActive(g.id, uri);
+      if (this.headers.sync()) await this.headersSettled();
+      if (config().reorder && await this.focusSplit(g.viewColumn)) await this.orderActiveGroup(g);
+      if (await this.focusSplit(g.viewColumn)) await this.activate({uri,label:''});
+      await this.focusAwayFromHeader();
+    });
   }
 
   private async canClose(tabs: vscode.Tab[], g: Group): Promise<boolean> {
@@ -160,7 +204,7 @@ export class Controller implements vscode.Disposable {
     while (this.busy || this.ticking) { if (this.disposed) return; await delay(25); }
     if (this.disposed) return;
     const g = this.store.get(groupId);
-    if (!g || g.collapsed || this.transitioning.has(groupId)) return;
+    if (!g || (g.collapsed && !this.memberTabs(g).length) || this.transitioning.has(groupId)) return;
     this.transitioning.add(groupId);
     try {
       await this.withBusy(async () => {
@@ -173,17 +217,18 @@ export class Controller implements vscode.Disposable {
         const tabs = this.memberTabs(g);
         if (tabs.some((t) => t.isDirty)) { await this.restoreShown(shown, home); return; }
         const ordered = tabs.map((t) => tabUri(t)!.toString());
-        const pinned = tabs.filter((t) => t.isPinned).map((t) => tabUri(t)!.toString());
+        const pinned = [...new Set([...(g.pinnedMembers ?? []).filter((u) => !ordered.includes(u)), ...tabs.filter((t) => t.isPinned).map((t) => tabUri(t)!.toString())])];
         this.headers.unsuppress(groupId);
         const ok = !tabs.length || await vscode.window.tabGroups.close(tabs, true);
         if (!ok || this.memberTabs(g).length) {
           await this.openAll(ordered.filter((u) => !this.memberTabs(g).some(t => tabUri(t)?.toString() === u)), g.viewColumn, true);
           await this.restorePins({...g, pinnedMembers:pinned});
+          if (g.collapsed) this.store.setVisibleMembers(g.id, this.openMemberUris(g));
           await this.restoreShown(shown, home);
           void vscode.window.showWarningMessage('TabNest: collapse was cancelled; the group remains expanded.');
           return;
         }
-        this.store.update(groupId, { collapsed: true, members: [...ordered, ...g.members.filter((u) => !ordered.includes(u))], pinnedMembers: pinned });
+        this.store.update(groupId, { collapsed: true, visibleMembers: [], members: g.collapsed ? [...g.members] : [...ordered, ...g.members.filter((u) => !ordered.includes(u))], pinnedMembers: pinned });
         this.headers.sync();
         await this.restoreShown(shown, home);
         await this.focusAwayFromHeader();
@@ -202,16 +247,19 @@ export class Controller implements vscode.Disposable {
       await this.withBusy(async () => {
         const home = vscode.window.tabGroups.activeTabGroup.viewColumn;
         const shown = this.captureShown();
+        const visibleBefore = new Set(this.openMemberUris(g));
+        const previous = shown.get(g.viewColumn)?.uri;
+        const keep = previous && visibleBefore.has(previous) ? previous : undefined;
         this.headers.unsuppress(groupId);
         this.headers.reveal(groupId);
-        const existing = await this.existing(g.members);
+        const existing = await this.existing(g.members.filter((u) => !visibleBefore.has(u)));
         await this.openAll(existing.filter((u) => !this.memberTabs(g).some((t) => tabUri(t)?.toString() === u)), g.viewColumn, false);
-        this.store.update(groupId, { collapsed: false });
+        this.store.update(groupId, { collapsed: false, visibleMembers: undefined });
         if (this.headers.sync()) await this.headersSettled();
-        await this.orderActiveGroup();
+        if (config().reorder && await this.focusSplit(g.viewColumn)) await this.orderActiveGroup(g);
         await this.restorePins(g);
-        const active = g.members.find((u) => this.memberTabs(g).some((t) => tabUri(t)?.toString() === u));
-        if (active && focus) await this.reveal(active, g.viewColumn);
+        const active = keep ?? g.members.find((u) => this.openMemberUris(g).includes(u));
+        if (active && focus && await this.focusSplit(g.viewColumn)) await this.activate({uri:active,label:''});
         else await this.restoreShown(shown, home);
         await this.focusAwayFromHeader();
       });
@@ -270,7 +318,9 @@ export class Controller implements vscode.Disposable {
         if (tabs.some((t) => t.isDirty)) return undefined;
         const ok = !tabs.length || await vscode.window.tabGroups.close(tabs, true);
         if (!ok || this.memberTabs(g).length) {
-          if (!g.collapsed) await this.openAll(g.members.filter((u) => !openUris().has(u)), g.viewColumn, true);
+          const wanted = visibleMembers(g);
+          await this.openAll(wanted.filter((u) => !this.openMemberUris(g).includes(u)), g.viewColumn, true);
+          if (g.collapsed) this.store.setVisibleMembers(g.id, this.openMemberUris(g));
           return undefined;
         }
         this.store.remove(groupId);
@@ -306,38 +356,25 @@ export class Controller implements vscode.Disposable {
    * are dropped), collapsed groups get their tabs closed again.
    */
   private async restoreGroups(snaps: GroupSnapshot[]): Promise<void> {
-    const expanded: GroupSnapshot[] = [];
-    const collapsed: GroupSnapshot[] = [];
-    for (const s of snaps) {
-      if (this.store.get(s.group.id)) continue;
-      if (s.group.collapsed) collapsed.push(s);
-      else expanded.push({ ...s, group: { ...s.group, members: await this.existing(s.group.members) } });
-    }
+    await this.ready;
+    while (this.busy || this.ticking) { if (this.disposed) return; await delay(25); }
+    if (this.disposed) return;
     await this.withBusy(async () => {
-      // vscode.open moves focus into another split even with preserveFocus, so put it back after.
-      const home = vscode.window.tabGroups.activeTabGroup;
-      const homeColumn = home.viewColumn;
-      const homeTab = home.activeTab ? this.identify(home.activeTab) : undefined;
-      for (const s of expanded) {
-        await this.openAll(s.group.members.filter((u) => !openUris().has(u)), s.group.viewColumn, true);
-        s.group.members = s.group.members.filter((u) => openUris().has(u));
+      const home = vscode.window.tabGroups.activeTabGroup.viewColumn;
+      const shown = this.captureShown();
+      const valid: GroupSnapshot[] = [];
+      for (const s of snaps) {
+        if (this.store.get(s.group.id)) continue;
+        const members = s.group.collapsed ? s.group.members : await this.existing(s.group.members);
+        valid.push({...s, group:{...s.group, members}});
       }
-      if (vscode.window.tabGroups.activeTabGroup.viewColumn !== homeColumn && (await this.focusSplit(homeColumn)) && homeTab) {
-        await this.activate(homeTab);
+      for (const g of this.store.restore(valid)) {
+        this.headers.unsuppress(g.id);
+        await this.restoreGroupVisibility(g);
       }
-    });
-    for (const g of this.store.restore([...expanded, ...collapsed])) this.headers.unsuppress(g.id);
-    const toClose = collapsed.flatMap((s) => s.group.members);
-    if (toClose.length) await this.withBusy(async () => {
-      for (const s of collapsed) {
-        const g = this.store.get(s.group.id);
-        if (!g) continue;
-        const tabs = this.memberTabs(g);
-        if (tabs.some((t) => t.isDirty) || (tabs.length && !(await vscode.window.tabGroups.close(tabs, true))) || this.memberTabs(g).length) {
-          this.store.update(g.id, { collapsed: false });
-          await this.openAll(g.members.filter((u) => !openUris().has(u)), g.viewColumn, true);
-        }
-      }
+      if (this.headers.sync()) await this.headersSettled();
+      if (config().reorder) await this.orderAllSplits();
+      await this.restoreShown(shown, home);
     });
   }
 
@@ -370,7 +407,13 @@ export class Controller implements vscode.Disposable {
 
   private onTabsChanged(e: vscode.TabChangeEvent): void {
     this.updateNavigationContext();
-    if (this.busy) return;
+    if (this.busy || this.restoring) return;
+    if (Date.now() < this.startupGuardUntil && (e.opened.length || e.closed.length)) {
+      // Late workbench restoration events are not intentional close/open commands.
+      this.membershipChanged = true;
+      this.schedule();
+      return;
+    }
     if (e.opened.length || e.closed.length) {
       if (e.closed.some((t) => !isHeaderTab(t))) this.lastStructuralChange = Date.now();
       this.membershipChanged = true; // Opening a file is not a drag operation.
@@ -380,9 +423,12 @@ export class Controller implements vscode.Disposable {
     const gone: string[] = [];
     for (const tab of e.closed) {
       const uri = tabUri(tab)?.toString();
-      if (!uri || open.has(uri)) continue;
+      if (!uri) continue;
       const g = this.store.groupOf(uri);
-      if (g && !g.collapsed) gone.push(uri);
+      if (!g) continue;
+      if (g.collapsed) {
+        this.store.setVisibleMembers(g.id, this.openMemberUris(g));
+      } else if (!open.has(uri)) gone.push(uri);
     }
     if (gone.length) this.store.removeMembers(gone);
 
@@ -390,8 +436,9 @@ export class Controller implements vscode.Disposable {
       const uri = tabUri(tab)?.toString();
       const g = uri ? this.store.groupOf(uri) : undefined;
       if (g?.collapsed && uri) {
+        if (g.visibleMembers?.includes(uri)) continue;
         if (config().autoExpandOnOpen) void this.expand(g.id, false);
-        else this.store.removeMembers([uri]);
+        else this.store.setVisibleMembers(g.id, this.openMemberUris(g));
       } else if (!g && uri && previous && config().autoAddNewTabs) {
         const target = this.store.get(previous);
         if (target && !target.collapsed && target.viewColumn === tab.group.viewColumn) this.store.addMembers(target.id, [uri]);
@@ -423,7 +470,9 @@ export class Controller implements vscode.Disposable {
   }
 
   private onHeaderActivated(groupId: string): void {
-    if (this.busy || this.disposed || this.lastHeaderActivation === groupId || this.pendingHeader?.groupId === groupId) return;
+    if (this.disposed || this.restoring || this.busy) return;
+    if (Date.now() < this.startupGuardUntil) { this.schedule(); return; }
+    if (this.lastHeaderActivation === groupId || this.pendingHeader?.groupId === groupId) return;
     const at = Date.now();
     this.pendingHeader = { groupId, at };
     clearTimeout(this.headerTimer);
@@ -435,7 +484,7 @@ export class Controller implements vscode.Disposable {
   private async decideHeaderActivation(groupId: string, at: number): Promise<void> {
     if (this.pendingHeader?.at !== at || this.pendingHeader.groupId !== groupId) return;
     this.pendingHeader = undefined;
-    if (this.disposed || this.busy) return;
+    if (this.disposed || this.busy || this.restoring || Date.now() < this.startupGuardUntil) { this.schedule(); return; }
     const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
     const stillActive = !!tab && this.headers.groupIdForTab(tab) === groupId;
     if (!stillActive) return;
@@ -479,6 +528,14 @@ export class Controller implements vscode.Disposable {
     if (this.busy || this.ticking || this.pendingHeader) { this.schedule(); return; }
     this.ticking = true;
     try {
+      if (Date.now() < this.startupGuardUntil) {
+        await this.withBusy(async () => {
+          const home = vscode.window.tabGroups.activeTabGroup.viewColumn;
+          const shown = this.captureShown();
+          for (const g of this.store.all()) await this.restoreGroupVisibility(g);
+          await this.restoreShown(shown, home);
+        });
+      }
       const byCommand = this.membershipChanged;
       if (config().joinByPosition && !byCommand) {
         this.reconciling = true;
@@ -487,6 +544,8 @@ export class Controller implements vscode.Disposable {
       this.membershipChanged = false;
       if (config().reorder) await this.followSplits(byCommand ? 'bring' : config().joinByPosition ? 'leave' : 'keep');
       await this.refreshTabStrip();
+      // Dragging visible members or their header can change the pane/membership.
+      for (const g of this.store.all()) if (g.collapsed) this.store.setVisibleMembers(g.id, this.openMemberUris(g));
     } finally { this.ticking = false; }
   }
 
@@ -610,8 +669,8 @@ export class Controller implements vscode.Disposable {
   }
 
   /** Reorders the active editor group so each tab group is contiguous with its header first. */
-  private async orderActiveGroup(): Promise<boolean> {
-    const moves = this.planFor(vscode.window.tabGroups.activeTabGroup);
+  private async orderActiveGroup(group?: Group): Promise<boolean> {
+    const moves = this.planFor(vscode.window.tabGroups.activeTabGroup, group);
     for (const m of moves) {
       if (!(await this.activateIndex(m.from))) break;
       await vscode.commands.executeCommand('moveActiveEditor', { to: 'position', by: 'tab', value: m.to + 1 });
@@ -620,9 +679,18 @@ export class Controller implements vscode.Disposable {
     return moves.length > 0;
   }
 
-  private planFor(eg: vscode.TabGroup) {
+  private planFor(eg: vscode.TabGroup, group?: Group) {
     const items = this.stripItems(eg);
-    return planMoves(items.map((x) => x.key), computeTargetOrder(items));
+    const target = computeTargetOrder(items);
+    if (group) {
+      // Keep original member order even when a later member was opened first.
+      const sorted = items.filter((x) => x.group === group.id && !x.isHeader && !x.pinned && x.uri)
+        .sort((a,b) => group.members.indexOf(a.uri!) - group.members.indexOf(b.uri!)).map((x) => x.key);
+      const keys = new Set(sorted);
+      let i = 0;
+      for (let n = 0; n < target.length; n++) if (keys.has(target[n])) target[n] = sorted[i++];
+    }
+    return planMoves(items.map((x) => x.key), target);
   }
 
   /** Capture real editors only; a temporary header is not a useful focus destination. */
@@ -734,17 +802,28 @@ export class Controller implements vscode.Disposable {
   private async focusAwayFromHeader(allowOtherSplit = true): Promise<void> {
     const eg = vscode.window.tabGroups.activeTabGroup;
     const active = eg.activeTab;
-    if (!active || !isHeaderTab(active)) return;
+    if (active && !isHeaderTab(active)) return;
     const prior = this.lastRealTab.get(eg.viewColumn);
-    const groupId = this.headers.groupIdForTab(active);
+    const groupId = active && this.headers.groupIdForTab(active);
     const g = groupId ? this.store.get(groupId) : undefined;
-    const h = eg.tabs.indexOf(active);
+    const h = active ? eg.tabs.indexOf(active) : -1;
     const real = eg.tabs.map((t, i) => ({t,i})).filter(({t}) => !isHeaderTab(t));
     const previous = prior && real.find(({t}) => this.sameTab(t, prior));
     const member = g && !g.collapsed ? real.find(({t}) => g.members.includes(tabUri(t)?.toString() ?? '')) : undefined;
     const nearest = real.sort((a,b) => Math.abs(a.i-h)-Math.abs(b.i-h) || b.i-a.i)[0];
     const next = previous || member || nearest;
     if (next && await this.activateIndex(next.i)) return;
+    // In startup races the tab model may lag the real workbench. Try opening the existing file directly.
+    for (const candidate of real) {
+      const uri = tabUri(candidate.t);
+      if (!uri) continue;
+      await this.reveal(uri.toString(), eg.viewColumn);
+      for (let i = 0; i < 12; i++) {
+        const current = vscode.window.tabGroups.activeTabGroup.activeTab;
+        if (current && !isHeaderTab(current)) return;
+        await delay(25);
+      }
+    }
     if (allowOtherSplit) {
       const other = vscode.window.tabGroups.all.find((split) => split.viewColumn !== eg.viewColumn && split.tabs.some((t) => !isHeaderTab(t)));
       if (other && await this.focusSplit(other.viewColumn)) {
@@ -790,7 +869,7 @@ export class Controller implements vscode.Disposable {
   }
 
   private hiddenUris(): Set<string> {
-    return new Set(this.store.all().filter((g) => g.collapsed).flatMap((g) => g.members));
+    return new Set(this.store.all().flatMap(hiddenMembers));
   }
 
   private columnOf(uris: string[]): number | undefined {
@@ -799,7 +878,7 @@ export class Controller implements vscode.Disposable {
   }
 
   private rememberActive(): void {
-    if (this.busy) return;
+    if (this.busy || this.restoring) return;
     const eg = vscode.window.tabGroups.activeTabGroup;
     const tab = eg.activeTab;
     if (tab && !isHeaderTab(tab)) {
@@ -808,6 +887,7 @@ export class Controller implements vscode.Disposable {
     }
     const uri = tab && tabUri(tab)?.toString();
     if (!uri) return;
+    this.store.rememberFocus(uri, eg.viewColumn);
     const g = this.store.groupOf(uri);
     this.previousGroupId = g?.id;
     if (g) this.store.rememberActive(g.id, uri);
@@ -823,32 +903,41 @@ export class Controller implements vscode.Disposable {
     }
   }
 
-  /** Reconcile the persisted session with VS Code's restored editors without pruning it. */
+  /** Restore exactly the requested visible members. Never close dirty files on recovery. */
+  private async restoreGroupVisibility(g: Group): Promise<void> {
+    const wanted = new Set(visibleMembers(g));
+    const hide = this.memberTabs(g).filter((t) => !wanted.has(tabUri(t)!.toString()) && !t.isDirty);
+    if (hide.length) await vscode.window.tabGroups.close(hide, true);
+    const existing = await this.existing([...wanted].filter((u) => !this.openMemberUris(g).includes(u)));
+    await this.openAll(existing, g.viewColumn, true);
+    if (g.collapsed) this.store.setVisibleMembers(g.id, this.openMemberUris(g));
+    await this.restorePins(g);
+  }
+
+  /** Restore persisted visibility, then explicitly choose a real editor, not the header. */
   private async restoreSession(): Promise<void> {
+    const previous = this.store.sessionFocus();
     await this.withBusy(async () => {
       await delay(500);
       const home = vscode.window.tabGroups.activeTabGroup.viewColumn;
       const shown = this.captureShown();
-      for (const g of [...this.store.all()]) {
-        if (g.collapsed) {
-          const tabs = this.memberTabs(g);
-          if (!tabs.length) continue;
-          if (tabs.some((t) => t.isDirty) || !(await vscode.window.tabGroups.close(tabs, true)) || this.memberTabs(g).length) {
-            // A restored dirty editor always wins over a persisted collapsed flag.
-            this.store.update(g.id, { collapsed: false });
-            await this.openAll((await this.existing(g.members)).filter((u) => !openUris().has(u)), g.viewColumn, true);
-          }
-        } else {
-          const existing = await this.existing(g.members.filter((u) => !openUris().has(u)));
-          await this.openAll(existing, g.viewColumn, true);
-          await this.restorePins(g);
-        }
-      }
+      // Prefer the last actual editor when VS Code restored a synthetic header as active.
+      if (previous) this.lastRealTab.set(previous.viewColumn, {uri:previous.uri,label:''});
+      for (const g of [...this.store.all()]) await this.restoreGroupVisibility(g);
       if (this.headers.sync()) await this.headersSettled();
       if (config().reorder) await this.orderAllSplits();
-      await this.restoreShown(shown, home);
+      const priorPane = previous && this.split(previous.viewColumn);
+      const priorOpen = previous && priorPane?.tabs.some((t) => tabUri(t)?.toString() === previous.uri);
+      if (previous && priorOpen) {
+        shown.set(previous.viewColumn, {uri:previous.uri,label:''});
+        await this.restoreShown(shown, previous.viewColumn);
+      } else {
+        await this.restoreShown(shown, home);
+      }
+      // Webview deserialization and tab activation can arrive after the first layout pass.
+      await delay(200);
+      await this.focusAwayFromHeader();
     });
-    this.rememberActive();
   }
 
   private async withBusy<T>(fn: () => Thenable<T> | Promise<T> | T): Promise<T> {

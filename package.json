@@ -175,6 +175,12 @@
         "command": "tabNest.previousEditorSkipHeader",
         "title": "Open Previous Editor (Skip Group Headers)",
         "category": "TabNest"
+      },
+      {
+        "command": "tabNest.tabsInGroup",
+        "title": "Tabs in Group…",
+        "category": "TabNest",
+        "icon": "$(list-unordered)"
       }
     ],
     "menus": {
@@ -217,6 +223,11 @@
         {
           "command": "tabNest.closeGroup",
           "group": "2_tabnestGroup@5",
+          "when": "resource || activeWebviewPanelId == 'tabNest.header'"
+        },
+        {
+          "command": "tabNest.tabsInGroup",
+          "group": "2_tabnestGroup@0",
           "when": "resource || activeWebviewPanelId == 'tabNest.header'"
         }
       ],
@@ -344,6 +355,11 @@
         },
         {
           "command": "tabNest.editGroup",
+          "when": "activeWebviewPanelId == 'tabNest.header'",
+          "group": "navigation"
+        },
+        {
+          "command": "tabNest.tabsInGroup",
           "when": "activeWebviewPanelId == 'tabNest.header'",
           "group": "navigation"
         }

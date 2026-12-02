@@ -98,6 +98,20 @@ export function registerCommands(store: GroupStore, controller: Controller, save
       await controller.removeFromGroup(uris);
     }),
 
+    reg('tabNest.tabsInGroup', withGroup(async (g) => {
+      const items = g.members.map((uri) => {
+        const resource = vscode.Uri.parse(uri);
+        const label = resource.path.split('/').pop() || resource.path;
+        const parent = vscode.workspace.asRelativePath(resource).split('/').slice(0,-1).join('/');
+        return { label, description: [controller.isMemberVisible(g.id,uri) ? 'Open' : 'Hidden', parent].filter(Boolean).join(' · '), uri };
+      });
+      const choice = await vscode.window.showQuickPick(items, {
+        title: `Tabs in ${displayName(g)} (${items.length})`,
+        placeHolder: 'Choose a file to open without expanding the group',
+        matchOnDescription: true,
+      });
+      if (choice) await controller.openMember(g.id, choice.uri);
+    })),
     reg('tabNest.editGroup', withGroup((g) => edit(g))),
     reg('tabNest.toggleCollapse', withGroup((g) => controller.toggle(g.id))),
     reg('tabNest.toggleHeader', async (id: unknown) => { if (typeof id === 'string' && store.get(id)) await controller.toggle(id); }),

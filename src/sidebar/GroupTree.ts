@@ -85,7 +85,7 @@ export class GroupTree implements vscode.TreeDataProvider<Node>, vscode.TreeDrag
       case 'member':
       case 'ungrouped':
       case 'savedUri':
-        return fileItem(n, n.kind === 'member' && !!this.store.get(n.groupId)?.collapsed);
+        return fileItem(n, n.kind === 'member' && !!this.store.get(n.groupId)?.collapsed && !this.controller.isMemberVisible(n.groupId, n.uri));
       case 'ungroupedRoot': {
         const item = new vscode.TreeItem('Ungrouped tabs', vscode.TreeItemCollapsibleState.Expanded);
         item.id = 'ungrouped-root';
