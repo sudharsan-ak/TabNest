@@ -536,7 +536,8 @@ export class Controller implements vscode.Disposable {
           await this.restoreShown(shown, home);
         });
       }
-      const byCommand = this.membershipChanged;
+      // An unhydrated or duplicate header is a restoration artifact, not a user drag.
+      const byCommand = this.membershipChanged || this.headers.hasPendingRestore();
       if (config().joinByPosition && !byCommand) {
         this.reconciling = true;
         try { this.reconcileDrags(); } finally { this.reconciling = false; }
@@ -649,10 +650,11 @@ export class Controller implements vscode.Disposable {
       const home = vscode.window.tabGroups.activeTabGroup.viewColumn;
       // What each split shows now; new header panels and reordering both change it.
       const shown = this.captureShown();
+      const restored = await this.headers.reconcileRestored((column) => this.focusSplit(column));
       const created = this.headers.sync();
       if (created) await this.headersSettled();
       const moved = config().reorder ? await this.orderAllSplits() : false;
-      if (created || moved || isHeaderTabIfPresent(vscode.window.tabGroups.activeTabGroup.activeTab)) await this.restoreShown(shown, home);
+      if (restored || created || moved || isHeaderTabIfPresent(vscode.window.tabGroups.activeTabGroup.activeTab)) await this.restoreShown(shown, home);
     });
   }
 
@@ -923,6 +925,8 @@ export class Controller implements vscode.Disposable {
       const shown = this.captureShown();
       // Prefer the last actual editor when VS Code restored a synthetic header as active.
       if (previous) this.lastRealTab.set(previous.viewColumn, {uri:previous.uri,label:''});
+      // Adopt lazily restored header panels before opening or closing member editors.
+      await this.headers.reconcileRestored((column) => this.focusSplit(column));
       for (const g of [...this.store.all()]) await this.restoreGroupVisibility(g);
       if (this.headers.sync()) await this.headersSettled();
       if (config().reorder) await this.orderAllSplits();

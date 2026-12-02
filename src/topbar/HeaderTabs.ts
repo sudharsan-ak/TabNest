@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import type { GroupStore } from '../model/GroupStore.ts';
 import { displayName, hiddenMembers, type Group } from '../model/types.ts';
 import { config } from '../config.ts';
-import { HEADER_VIEW_TYPE, isHeaderTab, openUris } from '../tabs/tabs.ts';
+import { HEADER_VIEW_TYPE, isHeaderTab, openUris, delay } from '../tabs/tabs.ts';
 
 /**
  * The closest thing to Chrome's group chip that the extension API allows: a small, script-free
@@ -11,6 +11,7 @@ import { HEADER_VIEW_TYPE, isHeaderTab, openUris } from '../tabs/tabs.ts';
  */
 export class HeaderTabs implements vscode.Disposable {
   private readonly panels = new Map<string, vscode.WebviewPanel>();
+  private cleaningRestored = false;
   /** Groups whose header the user closed; they stay header-less until expanded or edited. */
   private readonly suppressed = new Set<string>();
   private readonly ours = new WeakSet<vscode.WebviewPanel>();
@@ -66,6 +67,50 @@ export class HeaderTabs implements vscode.Disposable {
     this.suppressed.delete(groupId);
   }
 
+  /** Restored tabs can exist before VS Code lazily invokes the serializer. A title
+   * shared by two tabs is also ambiguous until both panels have been deserialized. */
+  private pendingTabs(): vscode.Tab[] {
+    return vscode.window.tabGroups.all.flatMap((pane) => {
+      const headers = pane.tabs.filter(isHeaderTab);
+      return headers.filter((tab) => !this.groupIdForTab(tab) || headers.filter((other) => other.label === tab.label).length > 1);
+    });
+  }
+
+  hasPendingRestore(): boolean { return this.pendingTabs().length > 0; }
+
+  /** Hydrate restored webviews before sync creates anything. Called only while the
+   * controller is busy, with the original real editor focus captured by the caller. */
+  async reconcileRestored(focusSplit: (column: number) => Promise<boolean>): Promise<boolean> {
+    const pending = this.pendingTabs();
+    if (!pending.length) return false;
+    let changed = false;
+    for (const tab of pending) {
+      if (!this.pendingTabs().includes(tab)) continue;
+      const column = tab.group.viewColumn;
+      if (!(await focusSplit(column))) continue;
+      const pane = vscode.window.tabGroups.activeTabGroup;
+      const index = pane.tabs.indexOf(tab);
+      if (index < 0 || !isHeaderTab(pane.tabs[index])) continue;
+      changed = true;
+      // A background restored webview is not deserialized until it is shown.
+      await vscode.commands.executeCommand('workbench.action.openEditorAtIndex', index);
+      for (let i = 0; i < 20 && this.pendingTabs().includes(tab); i++) {
+        // If this is our actual registered panel, leave it intact; another tab
+        // with the same label will be processed separately.
+        if ([...this.panels.values()].some((panel) => panel.active && panel.title === tab.label && panel.viewColumn === column)) break;
+        await delay(25);
+      }
+      // A stale/unclaimed synthetic header that failed to deserialize must not
+      // remain beside a working header. Never close a real editor or a managed panel.
+      if (this.pendingTabs().includes(tab) && vscode.window.tabGroups.activeTabGroup.activeTab === tab &&
+          ![...this.panels.values()].some((panel) => panel.active && panel.title === tab.label && panel.viewColumn === column)) {
+        this.cleaningRestored = true;
+        try { await vscode.window.tabGroups.close(tab, true); } finally { this.cleaningRestored = false; }
+      }
+    }
+    return changed;
+  }
+
   /** Creates, updates, moves and removes header tabs to match the store. Returns true if a header was created or moved. */
   sync(): boolean {
     const wanted = this.wanted();
@@ -75,12 +120,17 @@ export class HeaderTabs implements vscode.Disposable {
     for (const id of this.suppressed) {
       if (!this.store.get(id)) this.suppressed.delete(id);
     }
-    const titles = this.titles([...wanted.values()]);
+    const groups = [...wanted.values()];
+    const titles = this.titles(groups);
+    const legacy = this.titles(groups, true);
     let created = false;
     for (const g of wanted.values()) {
       const title = titles.get(g.id)!;
       let panel = this.panels.get(g.id);
       if (!panel) {
+        // An inactive restored tab may still be waiting for its serializer.
+        // Do not create a second header while that tab is present in the workbench.
+        if (this.pendingTabs().some((tab) => tab.label === title || tab.label === legacy.get(g.id))) continue;
         panel = vscode.window.createWebviewPanel(
           HEADER_VIEW_TYPE,
           title,
@@ -145,6 +195,7 @@ export class HeaderTabs implements vscode.Disposable {
     if (!match) {
       this.ours.add(panel);
       panel.dispose();
+      this.onRestore();
       return;
     }
     panel.webview.options = { enableScripts: false, enableCommandUris: ['tabNest.toggleHeader'] };
@@ -160,8 +211,10 @@ export class HeaderTabs implements vscode.Disposable {
       if (e.webviewPanel.active && !this.isBusy()) this.onActivate(groupId);
     });
     panel.onDidDispose(() => {
-      if (this.panels.get(groupId) === panel) this.panels.delete(groupId);
-      if (!this.ours.has(panel) && this.store.get(groupId)) this.suppressed.add(groupId);
+      // Only disposal of the current owner may suppress the group header.
+      if (this.panels.get(groupId) !== panel) return;
+      this.panels.delete(groupId);
+      if (!this.cleaningRestored && !this.ours.has(panel) && this.store.get(groupId)) this.suppressed.add(groupId);
     });
   }
 

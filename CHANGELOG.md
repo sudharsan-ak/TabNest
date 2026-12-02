@@ -36,3 +36,9 @@
 - Use distinct expanded and collapsed icons for each group color, with light/dark theme variants matching the default decoration palette.
 - Retain hidden member counts and migrate existing restored header titles without changing group membership or visibility.
 - Update integration assertions to reflect the new header labels.
+
+### Restored header deduplication (PR 1, commit 6)
+
+- Resolve background restored webview tabs before creating group headers, and defer creation when an existing restored header is awaiting deserialization.
+- Dispose redundant or stale synthetic headers without suppressing the legitimate group header or closing member files.
+- Keep startup and refresh focus restoration in place; do not interpret duplicate headers as user drag operations.
