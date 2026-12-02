@@ -42,3 +42,11 @@
 - Resolve background restored webview tabs before creating group headers, and defer creation when an existing restored header is awaiting deserialization.
 - Dispose redundant or stale synthetic headers without suppressing the legitimate group header or closing member files.
 - Keep startup and refresh focus restoration in place; do not interpret duplicate headers as user drag operations.
+
+### Compact group controls (PR 1, commit 7)
+
+- Default to Compact mode: remove synthetic header tabs and show an editor toolbar manager plus a colored status bar toggle for every group.
+- Preserve Classic mode as a setting and provide a mode-switch command.
+- Reuse the native group picker with file list, expand/collapse, edit, save, ungroup and close actions.
+- Remember neighboring real tabs when collapsing a group so compact reopening restores its logical position; keep existing drag semantics for visible groups.
+- Keep manual CI and local validation unchanged.

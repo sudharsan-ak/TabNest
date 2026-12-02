@@ -1,5 +1,7 @@
 # TabNest
 
+**Compact mode (default):** actual file tabs only. Click a colored group name in the bottom status bar to expand or collapse it; click the layers icon in the editor toolbar to manage all groups and open individual files. To restore Chrome-inspired header tabs, set `tabNest.displayMode` to `classic` or run **TabNest: Toggle Compact / Classic Mode**. Both modes share the same workspace groups and saved state. A fully collapsed compact group has no drag target: use Add Tab to Group instead. Reopening uses remembered neighboring tabs or a fallback position; if a pane no longer exists, a surviving editor pane is used.
+
 Chrome-inspired tab groups for Visual Studio Code. Organize open files into named, colored, collapsible groups without modifying VS Code.
 
 ## Install
@@ -29,6 +31,7 @@ Disable TabFold before using TabNest, since both extensions manage tab order and
 | Setting | Default |
 | --- | --- |
 | tabNest.placement | top+side (choose top to hide sidebar) |
+| tabNest.displayMode | compact |
 | tabNest.headerTabs | true |
 | tabNest.colorTabs | true |
 | tabNest.badgeStyle | none |

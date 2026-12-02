@@ -37,7 +37,7 @@ export class HeaderTabs implements vscode.Disposable {
 
   /** Group id for a header tab in the tab strip. */
   groupIdForTab(tab: vscode.Tab): string | undefined {
-    if (!isHeaderTab(tab)) return undefined;
+    if (!config().headerTabs || !isHeaderTab(tab)) return undefined;
     for (const [id, panel] of this.panels) {
       if (panel.title === tab.label && panel.viewColumn === tab.group.viewColumn) return id;
     }
@@ -55,7 +55,7 @@ export class HeaderTabs implements vscode.Disposable {
 
   /** Split the group's header tab is in, if it has one. */
   columnOf(groupId: string): number | undefined {
-    return this.panels.get(groupId)?.viewColumn;
+    return config().headerTabs ? this.panels.get(groupId)?.viewColumn : undefined;
   }
 
   reveal(groupId: string): void {
@@ -81,6 +81,17 @@ export class HeaderTabs implements vscode.Disposable {
   /** Hydrate restored webviews before sync creates anything. Called only while the
    * controller is busy, with the original real editor focus captured by the caller. */
   async reconcileRestored(focusSplit: (column: number) => Promise<boolean>): Promise<boolean> {
+    if (!config().headerTabs) {
+      // Compact mode must not hydrate dormant headers or leave a placeholder behind.
+      const tabs = vscode.window.tabGroups.all.flatMap(pane => pane.tabs.filter(isHeaderTab));
+      for (const [id, panel] of this.panels) this.close(id, panel);
+      this.cleaningRestored = true;
+      try {
+        const remaining = vscode.window.tabGroups.all.flatMap(pane => pane.tabs.filter(isHeaderTab));
+        if (remaining.length) await vscode.window.tabGroups.close(remaining, true);
+      } finally { this.cleaningRestored = false; }
+      return tabs.length > 0;
+    }
     const pending = this.pendingTabs();
     if (!pending.length) return false;
     let changed = false;

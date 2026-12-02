@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import type { GroupStore } from '../model/GroupStore.ts';
-import { COLOR_EMOJI, displayName, type Group } from '../model/types.ts';
+import { COLOR_EMOJI, displayName, hiddenMembers, type Group } from '../model/types.ts';
 import type { Controller } from '../controller.ts';
 import { isNode, type Node, type SavedTree } from '../sidebar/GroupTree.ts';
 import { editGroupPicker, type PickerAction } from '../ui/editGroupPicker.ts';
@@ -109,6 +109,21 @@ export function registerCommands(store: GroupStore, controller: Controller, save
     if (g) await fn(g);
   };
 
+  const showFiles = async (g: Group) => {
+      const items = g.members.map((uri) => {
+        const resource = vscode.Uri.parse(uri);
+        const label = resource.path.split('/').pop() || resource.path;
+        const parent = vscode.workspace.asRelativePath(resource).split('/').slice(0,-1).join('/');
+        return { label, description: [controller.isMemberVisible(g.id,uri) ? 'Open' : 'Hidden', parent].filter(Boolean).join(' · '), uri };
+      });
+      const choice = await vscode.window.showQuickPick(items, {
+        title: `Tabs in ${displayName(g)} (${items.length})`,
+        placeHolder: 'Choose a file to open without expanding the group',
+        matchOnDescription: true,
+      });
+      if (choice) await controller.openMember(g.id, choice.uri);
+  };
+
   const reg = vscode.commands.registerCommand;
   return [
     reg('tabNest.addTabToNewGroup', (arg?: unknown, sel?: unknown) => newGroup(targetUris(arg, sel))),
@@ -130,20 +145,7 @@ export function registerCommands(store: GroupStore, controller: Controller, save
       await controller.removeFromGroup(uris);
     }),
 
-    reg('tabNest.tabsInGroup', withGroup(async (g) => {
-      const items = g.members.map((uri) => {
-        const resource = vscode.Uri.parse(uri);
-        const label = resource.path.split('/').pop() || resource.path;
-        const parent = vscode.workspace.asRelativePath(resource).split('/').slice(0,-1).join('/');
-        return { label, description: [controller.isMemberVisible(g.id,uri) ? 'Open' : 'Hidden', parent].filter(Boolean).join(' · '), uri };
-      });
-      const choice = await vscode.window.showQuickPick(items, {
-        title: `Tabs in ${displayName(g)} (${items.length})`,
-        placeHolder: 'Choose a file to open without expanding the group',
-        matchOnDescription: true,
-      });
-      if (choice) await controller.openMember(g.id, choice.uri);
-    }, true)),
+    reg('tabNest.tabsInGroup', withGroup(showFiles, true)),
     reg('tabNest.editGroup', withGroup((g) => edit(g))),
     reg('tabNest.toggleCollapse', withGroup((g) => controller.toggle(g.id))),
     reg('tabNest.toggleHeader', async (id: unknown) => { if (typeof id === 'string' && store.get(id)) await controller.toggle(id); }),
@@ -161,7 +163,16 @@ export function registerCommands(store: GroupStore, controller: Controller, save
     reg('tabNest.nextEditorSkipHeader', () => skipHeaders(controller, 'workbench.action.nextEditor')),
     reg('tabNest.previousEditorSkipHeader', () => skipHeaders(controller, 'workbench.action.previousEditor')),
 
-    reg('tabNest.switchGroup', () => switchGroup(store, controller, newGroup, edit, targetUris)),
+    reg('tabNest.switchGroup', () => switchGroup(store, controller, newGroup, edit, targetUris, showFiles, save)),
+    reg('tabNest.manageGroups', () => switchGroup(store, controller, newGroup, edit, targetUris, showFiles, save)),
+    reg('tabNest.toggleDisplayMode', async () => {
+      const settings = vscode.workspace.getConfiguration('tabNest');
+      const current = settings.get<string>('displayMode','compact');
+      // Honor workspace overrides when present, otherwise switch the user setting.
+      const inspected = settings.inspect<string>('displayMode');
+      const target = inspected?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+      await settings.update('displayMode',current === 'compact' ? 'classic' : 'compact',target);
+    }),
 
     reg('tabNest.openTab', async (n: Node) => {
       if (n.kind === 'member' && store.get(n.groupId)?.collapsed) await controller.expand(n.groupId, false);
@@ -223,11 +234,17 @@ async function switchGroup(
   newGroup: (uris: string[]) => Promise<void>,
   edit: (g: Group) => Promise<void>,
   targetUris: () => string[],
+  showFiles: (g: Group) => Promise<void>,
+  save: (g: Group) => void,
 ): Promise<void> {
   type Item = vscode.QuickPickItem & { group?: Group; isNew?: boolean };
   const btn = {
-    edit: { iconPath: new vscode.ThemeIcon('edit'), tooltip: 'Edit name & color' },
-    fold: { iconPath: new vscode.ThemeIcon('fold'), tooltip: 'Collapse / expand' },
+    files: { iconPath: new vscode.ThemeIcon('list-unordered'), tooltip: 'Tabs in group' },
+    edit: { iconPath: new vscode.ThemeIcon('edit'), tooltip: 'Edit name & color; more actions' },
+    fold: { iconPath: new vscode.ThemeIcon('fold'), tooltip: 'Collapse group' },
+    unfold: { iconPath: new vscode.ThemeIcon('unfold'), tooltip: 'Expand group' },
+    save: { iconPath: new vscode.ThemeIcon('save'), tooltip: 'Save group' },
+    ungroup: { iconPath: new vscode.ThemeIcon('ungroup-by-ref-type'), tooltip: 'Ungroup' },
     close: { iconPath: new vscode.ThemeIcon('close-all'), tooltip: 'Close group' },
   };
   const active = controller.activeGroup();
@@ -236,27 +253,34 @@ async function switchGroup(
       label: `${COLOR_EMOJI[g.color]}  ${displayName(g)}`,
       description: describe(g) + (g.id === active?.id ? ' · current' : ''),
       group: g,
-      buttons: [btn.edit, btn.fold, btn.close],
+      buttons: [btn.files, g.collapsed ? btn.unfold : btn.fold, btn.edit, btn.save, btn.ungroup, btn.close],
     })),
     { label: '', kind: vscode.QuickPickItemKind.Separator },
     { label: '$(add)  Add current tab to a new group', isNew: true },
   ];
 
   const qp = vscode.window.createQuickPick<Item>();
-  qp.title = 'Tab groups';
-  qp.placeholder = 'Jump to a group (Enter) · buttons: edit, collapse, close';
+  qp.title = 'TabNest — Manage Groups';
+  qp.placeholder = 'Jump to a group (Enter) · use buttons for files and actions';
   qp.items = build();
+  let hidden = false;
   qp.onDidTriggerItemButton(async (e) => {
-    const g = e.item.group;
-    if (!g) return;
+    const g = e.item.group && store.get(e.item.group.id);
+    if (!g || qp.busy) return;
+    if (e.button === btn.files) { qp.hide(); await showFiles(g); return; }
     if (e.button === btn.edit) {
       qp.hide();
       await edit(g);
       return;
     }
-    if (e.button === btn.fold) await controller.toggle(g.id);
-    if (e.button === btn.close) await controller.closeGroup(g.id);
-    qp.items = build();
+    qp.busy = true;
+    try {
+      if (e.button === btn.fold || e.button === btn.unfold) await controller.toggle(g.id);
+      if (e.button === btn.save) save(g);
+      if (e.button === btn.ungroup) await controller.ungroup(g.id);
+      if (e.button === btn.close) await controller.closeGroup(g.id);
+      if (!hidden) qp.items = build();
+    } finally { if (!hidden) qp.busy = false; }
   });
   qp.onDidAccept(async () => {
     const item = qp.selectedItems[0];
@@ -264,10 +288,11 @@ async function switchGroup(
     if (item?.isNew) await newGroup(targetUris());
     else if (item?.group) await controller.focusGroup(item.group.id);
   });
-  qp.onDidHide(() => qp.dispose());
+  qp.onDidHide(() => { hidden = true; qp.dispose(); });
   qp.show();
 }
 
 function describe(g: Group): string {
-  return `${g.members.length} tab${g.members.length === 1 ? '' : 's'}${g.collapsed ? ' · collapsed' : ''}`;
+  const hidden = hiddenMembers(g).length;
+  return `${g.members.length} tab${g.members.length === 1 ? '' : 's'} · ${g.collapsed ? `${hidden} hidden` : 'expanded'}`;
 }

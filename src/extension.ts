@@ -60,7 +60,7 @@ export function activate(ext: vscode.ExtensionContext): { store: GroupStore; con
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (!e.affectsConfiguration('tabNest')) return;
       refreshUi();
-      controller.schedule();
+      controller.configurationChanged();
     }),
     ...registerCommands(store, controller, saved),
   );

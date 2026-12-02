@@ -268,5 +268,27 @@ async function suite() {
     assert.equal(vscode.window.tabGroups.activeTabGroup.viewColumn, 1, 'focus stays in split 1');
   });
 
+  await step('compact mode removes headers without losing group membership or state', async () => {
+    const before = [...docs().members];
+    await vscode.workspace.getConfiguration('tabNest').update('displayMode','compact',vscode.ConfigurationTarget.Workspace);
+    await sleep(1800);
+    assert.ok(!vscode.window.tabGroups.all.flatMap(p=>p.tabs).some(t=>t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith('tabNest.header')));
+    assert.deepEqual(docs().members,before);
+    await controller.collapse(docs().id);
+    await sleep(500);
+    assert.equal(docs().collapsed,true);
+    await controller.openMember(docs().id,before[0]);
+    await sleep(500);
+    assert.equal(docs().collapsed,true);
+    assert.equal(docs().visibleMembers.length,1);
+    await controller.expand(docs().id);
+    await sleep(800);
+    assert.equal(docs().collapsed,false);
+    assert.deepEqual(docs().members,before);
+    await vscode.workspace.getConfiguration('tabNest').update('displayMode','classic',vscode.ConfigurationTarget.Workspace);
+    await sleep(1800);
+    assert.equal(vscode.window.tabGroups.all.flatMap(p=>p.tabs).filter(t=>t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith('tabNest.header')).length,store.all().length);
+  });
+
   console.log('  ✔ suite finished');
 }

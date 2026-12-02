@@ -69,7 +69,7 @@ export class GroupStore {
     return group;
   }
 
-  update(id: string, patch: Partial<Pick<Group, 'name' | 'color' | 'collapsed' | 'viewColumn' | 'members' | 'lastActive' | 'pinnedMembers' | 'visibleMembers'>>): void {
+  update(id: string, patch: Partial<Pick<Group, 'name' | 'color' | 'collapsed' | 'viewColumn' | 'members' | 'lastActive' | 'pinnedMembers' | 'visibleMembers' | 'anchor'>>): void {
     const g = this.get(id);
     if (!g) return;
     Object.assign(g, patch);
@@ -128,6 +128,8 @@ export class GroupStore {
   replaceUri(oldUri: string, newUri: string): void {
     let changed = false;
     for (const g of this.groups) {
+      if (g.anchor?.before === oldUri) { g.anchor.before = newUri; changed = true; }
+      if (g.anchor?.after === oldUri) { g.anchor.after = newUri; changed = true; }
       const i = g.members.indexOf(oldUri);
       if (i >= 0) {
         g.members[i] = newUri;

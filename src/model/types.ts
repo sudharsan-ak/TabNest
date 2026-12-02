@@ -26,6 +26,8 @@ export interface Group {
   viewColumn: number;
   lastActive?: string;
   pinnedMembers?: string[];
+  /** Logical position of a hidden group among real tabs; no placeholder needed. */
+  anchor?: GroupAnchor;
 }
 
 export interface SavedGroup {
@@ -53,3 +55,5 @@ export function hiddenMembers(g: Group): string[] {
   return g.members.filter((uri) => !visible.has(uri));
 }
 export interface SessionFocus { uri: string; viewColumn: number }
+
+export interface GroupAnchor { before?: string; after?: string; index: number }

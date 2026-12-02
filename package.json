@@ -181,6 +181,17 @@
         "title": "Tabs in Group…",
         "category": "TabNest",
         "icon": "$(list-unordered)"
+      },
+      {
+        "command": "tabNest.manageGroups",
+        "title": "Manage Groups",
+        "category": "TabNest",
+        "icon": "$(layers)"
+      },
+      {
+        "command": "tabNest.toggleDisplayMode",
+        "title": "Toggle Compact / Classic Mode",
+        "category": "TabNest"
       }
     ],
     "menus": {
@@ -361,6 +372,11 @@
           "command": "tabNest.tabsInGroup",
           "when": "activeWebviewPanelId == 'tabNest.header'",
           "group": "navigation"
+        },
+        {
+          "command": "tabNest.manageGroups",
+          "when": "config.tabNest.displayMode == compact && config.tabNest.placement != side",
+          "group": "navigation@1"
         }
       ]
     },
@@ -426,7 +442,7 @@
         "tabNest.headerTabs": {
           "type": "boolean",
           "default": true,
-          "description": "Show a small header tab (like Chrome's group chip) in front of each group. Click it to collapse or expand the group."
+          "description": "Show clickable header tabs in Classic mode."
         },
         "tabNest.colorTabs": {
           "type": "boolean",
@@ -466,6 +482,19 @@
           "type": "boolean",
           "default": true,
           "description": "Expand a collapsed group when one of its files is opened manually."
+        },
+        "tabNest.displayMode": {
+          "type": "string",
+          "enum": [
+            "compact",
+            "classic"
+          ],
+          "default": "compact",
+          "enumDescriptions": [
+            "Actual file tabs only, group controls in the editor toolbar and status bar.",
+            "Chrome-inspired placeholder headers in the editor tab strip."
+          ],
+          "description": "Choose compact group controls or classic editor headers."
         }
       }
     },

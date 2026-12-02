@@ -3,6 +3,8 @@
  * left-to-right order; these helpers decide how to rearrange them so each tab group is contiguous
  * (header first), and how user drags should change group membership.
  */
+import type { GroupAnchor } from './types.ts';
+
 export interface OrderItem {
   key: string;
   /** Tab-group id the tab belongs to, if any. */
@@ -102,4 +104,28 @@ export function reconcilePositions(items: readonly OrderItem[], activeKey?: stri
   }
 
   return { leave, join };
+}
+
+/** Move an unpinned group block back between remembered neighboring real tabs.
+ * Missing neighbors fall back to the previous unpinned slot. Pinned tabs stay pinned. */
+export function placeGroupAtAnchor(
+  items: readonly (OrderItem & {uri?:string})[],
+  target: readonly string[],
+  groupId: string,
+  anchor: GroupAnchor,
+): string[] {
+  const byKey = new Map(items.map(item => [item.key,item]));
+  const block = target.filter(key => {
+    const item = byKey.get(key);
+    return item?.group === groupId && !item.pinned && !item.isHeader;
+  });
+  if (!block.length) return [...target];
+  const keys = new Set(block);
+  const rest = target.filter(key => !keys.has(key));
+  const movable = rest.filter(key => !byKey.get(key)?.pinned && !byKey.get(key)?.isHeader);
+  const after = anchor.after === undefined ? -1 : movable.findIndex(key=>byKey.get(key)?.uri === anchor.after);
+  const before = anchor.before === undefined ? -1 : movable.findIndex(key=>byKey.get(key)?.uri === anchor.before);
+  const slot = after >= 0 ? after : before >= 0 ? before + 1 : Math.max(0,Math.min(anchor.index,movable.length));
+  const index = slot < movable.length ? rest.indexOf(movable[slot]) : rest.length;
+  return [...rest.slice(0,index),...block,...rest.slice(index)];
 }
