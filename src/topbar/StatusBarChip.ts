@@ -8,7 +8,12 @@ export class StatusBarChip implements vscode.Disposable {
   private readonly item = vscode.window.createStatusBarItem('tabNest.current', vscode.StatusBarAlignment.Left, 100);
   private readonly groupItems = new Map<string, { item: vscode.StatusBarItem; priority: number }>();
 
-  constructor(private readonly store: GroupStore, private readonly activeGroup: () => Group | undefined) {
+  private readonly store: GroupStore;
+  private readonly activeGroup: () => Group | undefined;
+
+  constructor(store: GroupStore, activeGroup: () => Group | undefined) {
+    this.store = store;
+    this.activeGroup = activeGroup;
     this.item.name = 'Tab Groups';
     this.item.command = 'tabNest.switchGroup';
     this.update();
