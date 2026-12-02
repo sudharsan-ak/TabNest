@@ -30,7 +30,7 @@ Requires VS Code 1.90+ and Node.js 24 for building locally.
 ```sh
 npm ci
 npm run package
-code --install-extension tabnest-0.1.0.vsix --force
+code --install-extension tabnest-1.0.0.vsix --force
 ```
 
 Reload VS Code. Disable TabFold if it is installed.

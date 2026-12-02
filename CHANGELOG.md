@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0
+## 1.0.0
 
 - Initial TabNest implementation based on MIT-licensed TabFold components.
 - Separate extension identity and settings.

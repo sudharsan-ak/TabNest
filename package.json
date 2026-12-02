@@ -2,10 +2,9 @@
   "name": "tabnest",
   "displayName": "TabNest",
   "description": "Chrome-inspired editor tab groups with safe collapse and workspace session restoration.",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "publisher": "sudharsan-ak",
   "license": "MIT",
-  "preview": true,
   "repository": {
     "type": "git",
     "url": "https://github.com/sudharsan-ak/TabNest.git"
